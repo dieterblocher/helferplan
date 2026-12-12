@@ -1,0 +1,35 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Webhooks – Helferplan{% endblock %}
+{% block content %}
+<h1>Webhooks</h1>
+{% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+<p class="small muted">Bei jedem Ein- und Austragen geht ein JSON per POST an alle passenden Webhooks, z. B. an n8n für eine Nachricht in die WhatsApp-Gruppe. Handynummern werden nie mitgeschickt.</p>
+
+<form method="post" action="/admin/webhooks" class="panel">
+  <strong>Neuer Webhook</strong>
+  <div class="grid2" style="margin-top:.5rem">
+    <label>Name<input name="name" placeholder="z. B. n8n WhatsApp-Bot"></label>
+    <label>Adresse<input type="url" name="url" required placeholder="https://n8n.example.org/webhook/…"></label>
+  </div>
+  <button class="btn primary" style="margin-top:.5rem">Anlegen</button>
+</form>
+
+<table>
+  <tr><th>Name</th><th>Gilt für</th><th>Letzter Aufruf</th></tr>
+  {% for h in hooks %}
+    {% set last = h.deliveries[0] if h.deliveries else None %}
+    <tr class="{{ 'muted' if not h.active }}">
+      <td><a href="/admin/webhooks/{{ h.id }}"><strong>{{ h.name or 'Webhook' }}</strong></a>{% if not h.active %} <span class="badge">aus</span>{% endif %}
+        <div class="small muted" style="word-break:break-all">{{ h.url }}</div></td>
+      <td class="small">{% if h.all_events %}alle Events{% else %}{{ h.events|map(attribute='title')|join(', ') or '– keins –' }}{% endif %}</td>
+      <td class="small">{% if last %}<span class="badge {{ 'st-offen' if last.ok else 'st-fehler' }}">{{ 'OK' if last.ok else 'Fehler' }}</span> {{ last.ts|dt }}{% else %}–{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3" class="muted">Noch keine Webhooks.</td></tr>
+  {% endfor %}
+  {% if env_url %}
+    <tr><td><strong>WEBHOOK_URL</strong> <span class="badge">Umgebung</span><div class="small muted" style="word-break:break-all">{{ env_url }}</div></td>
+        <td class="small">alle Events</td><td class="small muted">kein Protokoll – nur in der .env änderbar</td></tr>
+  {% endif %}
+</table>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Admin – Helferplan{% endblock %}
+{% block content %}
+{% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+{% if not actor.is_admin and not groups.values()|sum(start=[]) %}<p class="panel">Dir ist noch kein Event zugewiesen. Leg selbst eins an oder frag einen Admin.</p>{% endif %}
+<div class="panel">
+  <form method="post" action="/admin/events" class="row">
+    <input name="title" required placeholder="Neues Event, z. B. Dartturnier 2027" style="flex:1;min-width:240px">
+    <button class="btn primary">+ Event anlegen</button>
+  </form>
+  <p class="muted small">Tipp: Ein bestehendes Event lässt sich im Event über „Als Vorlage kopieren“ samt Schichten fürs nächste Jahr übernehmen.</p>
+</div>
+
+{% for status, events in groups.items() if events %}
+  <h2>{{ models.STATUS_LABELS[status] }}</h2>
+  <table>
+    <tr><th>Event</th><th>Datum</th><th>Belegt</th><th>Link</th></tr>
+    {% for ev in events %}
+      <tr>
+        <td><a href="/admin/e/{{ ev.id }}"><strong>{{ ev.title }}</strong></a></td>
+        <td>{% if ev.first_date %}{{ ev.first_date.strftime('%d.%m.%Y') }}{% if ev.last_date != ev.first_date %} – {{ ev.last_date.strftime('%d.%m.%Y') }}{% endif %}{% endif %}</td>
+        <td>{{ ev.total_signups }}/{{ ev.total_slots }}</td>
+        <td><a href="/e/{{ ev.slug }}" target="_blank">öffnen</a></td>
+      </tr>
+    {% endfor %}
+  </table>
+{% else %}
+  <p class="muted">Noch keine Events.</p>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,176 @@
+{% extends "admin/_layout.html" %}
+{% block title %}{{ ev.title }} – Admin{% endblock %}
+{% block content %}
+<h1>{{ ev.title }} <span class="badge st-{{ ev.status }}">{{ models.STATUS_LABELS[ev.status] }}</span></h1>
+{% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+
+<div class="panel">
+  <strong>Link für die Helfer:</strong>
+  <div class="row" style="margin-top:.4rem">
+    <span class="linkbox" id="publink">{{ public_url }}</span>
+    <button class="btn small" type="button" onclick="navigator.clipboard.writeText(document.getElementById('publink').textContent)">Kopieren</button>
+    <a class="btn small" href="/e/{{ ev.slug }}" target="_blank">Öffnen</a>
+  </div>
+  {% if ev.pin %}<p class="small">Code für die Helfer: <strong>{{ ev.pin }}</strong></p>{% endif %}
+  <p class="small muted">Orga-Zugang: {% for u in ev.orgas %}{{ u.label }}{% if not loop.last %}, {% endif %}{% else %}nur Admins{% endfor %}{% if actor.is_admin %} · <a href="/admin/users">zuweisen</a>{% endif %}</p>
+  <div class="row" style="margin-top:.6rem">
+    <a class="btn small" href="/admin/e/{{ ev.id }}/overview">▦ Übersicht</a>
+    <a class="btn small" href="/admin/e/{{ ev.id }}/aushang" target="_blank">📱 QR-Aushang</a>
+    <a class="btn small" href="/admin/e/{{ ev.id }}/print" target="_blank">🖨 Druckansicht</a>
+    <a class="btn small" href="/admin/e/{{ ev.id }}/print?phone=1" target="_blank">🖨 mit Handynr.</a>
+    <a class="btn small" href="/admin/e/{{ ev.id }}/export.xlsx">⬇ Excel</a>
+    <a class="btn small" href="/admin/e/{{ ev.id }}/export.csv">⬇ CSV</a>
+    <a class="btn small" href="/admin/e/{{ ev.id }}/log">📜 Protokoll</a>
+    <form method="post" action="/admin/e/{{ ev.id }}/newlink" class="inline" onsubmit="return confirm('Neuen Link erzeugen? Der alte Link funktioniert dann nicht mehr.')">
+      <button class="btn small">🔁 Neuer Link</button>
+    </form>
+  </div>
+</div>
+
+<details class="panel" {% if not ev.areas %}open{% endif %}>
+  <summary><strong>⚙️ Einstellungen</strong></summary>
+  <form method="post" action="/admin/e/{{ ev.id }}/settings" style="margin-top:.8rem">
+    <div class="grid2">
+      <label>Titel<input name="title" value="{{ ev.title }}" required></label>
+      <label>Ort<input name="location" value="{{ ev.location }}"></label>
+      <label>Status
+        <select name="status">{% for s in models.STATUSES %}<option value="{{ s }}" {% if s == ev.status %}selected{% endif %}>{{ models.STATUS_LABELS[s] }}</option>{% endfor %}</select>
+      </label>
+      <label>Namensanzeige
+        <select name="name_display">{% for k, v in models.NAME_MODES.items() %}<option value="{{ k }}" {% if k == ev.name_display %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>Handynummer
+        <select name="phone_mode">{% for k, v in models.PHONE_MODES.items() %}<option value="{{ k }}" {% if k == ev.phone_mode %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>Handynr. löschen nach (Tage nach Event, 0 = nie)<input type="number" min="0" name="phone_retention_days" value="{{ ev.phone_retention_days }}"></label>
+      <label>Eintragen möglich bis<input type="datetime-local" name="signup_deadline" value="{{ ev.signup_deadline.strftime('%Y-%m-%dT%H:%M') if ev.signup_deadline else '' }}"></label>
+      <label>Code / PIN (leer = kein Code)<input name="pin" value="{{ ev.pin }}" autocomplete="off"></label>
+      <label>Kontakt für Fragen<input name="contact" value="{{ ev.contact }}" placeholder="z. B. Didi, 0171 …"></label>
+    </div>
+    <label style="margin-top:.7rem">Beschreibung (wird oben auf der Seite angezeigt)<textarea name="description">{{ ev.description }}</textarea></label>
+    <p class="small muted">Status: <b>Entwurf</b> = nur Admins sehen es · <b>Offen</b> = Eintragen möglich · <b>Geschlossen</b> = nur Ansicht · <b>Archiv</b> = Link aus, nur im Admin.</p>
+    <button class="btn primary">Speichern</button>
+  </form>
+</details>
+
+<h2>Bereiche & Schichten</h2>
+{% for area in ev.areas %}
+  <div class="panel" id="a{{ area.id }}">
+    <details>
+      <summary><strong>{{ area.name }}</strong> <span class="muted small">({{ area.shifts|length }} Schichten{% if area.ask_item %}, fragt „{{ area.item_label }}“{% endif %}) – bearbeiten</span></summary>
+      <form method="post" action="/admin/a/{{ area.id }}" class="grid2" style="margin-top:.6rem">
+        <label>Name<input name="name" value="{{ area.name }}" required></label>
+        <label>Reihenfolge<input type="number" name="sort" value="{{ area.sort }}"></label>
+        <label>Hinweis<input name="note" value="{{ area.note }}"></label>
+        <label>Frage-Text<input name="item_label" value="{{ area.item_label }}"></label>
+        <label><span><input type="checkbox" name="ask_item" value="1" {% if area.ask_item %}checked{% endif %} style="width:auto"> „Was bringst du mit?“ abfragen (z. B. Kuchen)</span></label>
+        <label><span><input type="checkbox" name="count_hours" value="1" {% if area.count_hours %}checked{% endif %} style="width:auto"> Stunden in Statistik zählen</span></label>
+        <div class="row"><button class="btn primary small">Bereich speichern</button></div>
+      </form>
+      <form method="post" action="/admin/a/{{ area.id }}/delete" onsubmit="return confirm('Bereich löschen?')" style="margin-top:.4rem">
+        <button class="btn danger small">Bereich löschen</button>
+      </form>
+    </details>
+
+    {% for s in area.shifts %}
+      <form method="post" action="/admin/s/{{ s.id }}" class="shiftform" id="sh{{ s.id }}">
+        <label>Datum<input type="date" name="date" value="{{ s.date.isoformat() if s.date else '' }}"></label>
+        <label>Von<input type="time" name="start" value="{{ s.start.strftime('%H:%M') if s.start else '' }}"></label>
+        <label>Bis<input type="time" name="end" value="{{ s.end.strftime('%H:%M') if s.end else '' }}"></label>
+        <label>Plätze<input type="number" min="1" name="slots" value="{{ s.slots }}"></label>
+        <label>Bezeichnung<input name="label" value="{{ s.label }}"></label>
+        <button class="btn small">💾</button>
+        <button class="btn small danger" formaction="/admin/s/{{ s.id }}/delete" onclick="return confirm('Schicht löschen?')">🗑</button>
+      </form>
+      <ul class="signups-admin">
+        <li class="muted">{{ s.signups|length }}/{{ s.slots }} belegt</li>
+        {% for su in s.signups %}
+          <li>
+            <strong>{{ su.name }}</strong>{% if su.phone %} · {{ su.phone }}{% endif %}{% if su.item %} · {{ su.item }}{% endif %}
+            <span class="muted small">({{ 'Admin' if su.by_admin else 'selbst' }}, {{ su.created_at|dt }})</span>
+            <form method="post" action="/admin/u/{{ su.id }}/delete" class="inline" onsubmit="return confirm('{{ su.name }} austragen?')"><button class="btn small">✕</button></form>
+            <form method="post" action="/admin/u/{{ su.id }}/move" class="inline">
+              <select name="target" style="width:auto;padding:.2rem" onchange="this.form.submit()">
+                <option value="">umtragen nach …</option>
+                {% for sid, txt in all_shifts if sid != s.id %}<option value="{{ sid }}">{{ txt }}</option>{% endfor %}
+              </select>
+            </form>
+          </li>
+        {% endfor %}
+        <li>
+          <form method="post" action="/admin/s/{{ s.id }}/signup" class="row">
+            <input name="name" required placeholder="Name eintragen" style="width:14rem">
+            <input name="phone" placeholder="Handy" style="width:9rem">
+            {% if area.ask_item %}<input name="item" placeholder="{{ area.item_label }}" style="width:12rem">{% endif %}
+            <button class="btn small">+ eintragen</button>
+          </form>
+        </li>
+      </ul>
+    {% endfor %}
+
+    <form method="post" action="/admin/a/{{ area.id }}/shifts" class="shiftform" style="border-top:1px solid var(--line);padding-top:.5rem">
+      <label>Datum<input type="date" name="date" value="{{ area.shifts[-1].date.isoformat() if area.shifts and area.shifts[-1].date else (ev.last_date.isoformat() if ev.last_date else '') }}"></label>
+      <label>Von<input type="time" name="start"></label>
+      <label>Bis<input type="time" name="end"></label>
+      <label>Plätze<input type="number" min="1" name="slots" value="{{ area.shifts[-1].slots if area.shifts else 1 }}"></label>
+      <label>Bezeichnung<input name="label" placeholder="optional"></label>
+      <button class="btn primary small">+ Schicht</button>
+      <span></span>
+    </form>
+    <details class="bulk">
+      <summary class="small">⏱ Mehrere Schichten auf einmal …</summary>
+      <form method="post" action="/admin/a/{{ area.id }}/shifts/bulk" class="bulkform">
+        <label>Datum<input type="date" name="date" value="{{ area.shifts[-1].date.isoformat() if area.shifts and area.shifts[-1].date else (ev.first_date.isoformat() if ev.first_date else '') }}"></label>
+        <label>bis Tag (optional)<input type="date" name="date_to"></label>
+        <label>Von<input type="time" name="start" required></label>
+        <label>Bis<input type="time" name="end" required></label>
+        <label>Länge (h)<input name="length" required placeholder="3,5" inputmode="decimal"></label>
+        <label>Plätze<input type="number" min="1" name="slots" value="{{ area.shifts[-1].slots if area.shifts else 1 }}"></label>
+        <label>Bezeichnung<input name="label" placeholder="optional, {n} = Nummer"></label>
+        <button class="btn primary small">Anlegen</button>
+      </form>
+      <p class="small muted">Beispiel: 08:00 bis 22:00, Länge 3,5 → 08:00–11:30, 11:30–15:00, 15:00–18:30, 18:30–22:00. Der letzte Block endet genau bei „Bis“. Mit „bis Tag“ für mehrere Tage hintereinander. „Schicht {n}“ wird zu Schicht 1, 2, 3 …</p>
+    </details>
+  </div>
+{% endfor %}
+
+<div class="panel">
+  <form method="post" action="/admin/e/{{ ev.id }}/areas" class="row">
+    <input name="name" required placeholder="Neuer Bereich, z. B. Küche & Verkauf" style="flex:1;min-width:240px">
+    <button class="btn primary">+ Bereich</button>
+  </form>
+</div>
+
+<h2>Weiteres</h2>
+<div class="grid2">
+  <form method="post" action="/admin/e/{{ ev.id }}/copy" class="panel">
+    <strong>📄 Als Vorlage kopieren</strong>
+    <p class="small muted">Übernimmt Bereiche, Schichten und Einstellungen – ohne Namen. Termine werden passend verschoben.</p>
+    <label>Neuer Titel<input name="title" required value="{{ ev.title }} (Kopie)"></label>
+    <label>Erster Tag des neuen Events<input type="date" name="first_date"></label>
+    <button class="btn primary" style="margin-top:.5rem">Kopie anlegen</button>
+  </form>
+  <form method="post" action="/admin/e/{{ ev.id }}/anonymize" class="panel">
+    <strong>🕶 Daten anonymisieren</strong>
+    <p class="small muted">Löscht Handynummern, Kommentare, Browser-Kennungen (Austragen nicht mehr möglich) und die IP-Adressen im Protokoll. Namen und Mitbringsel bleiben für die Statistik. Nicht umkehrbar.</p>
+    {% set left = personal.phones + personal.tokens + personal.comments + personal.ips %}
+    <p class="small">{% if left %}Noch gespeichert: {{ personal.phones }} Handynr. · {{ personal.tokens }} Browser-Kennungen · {{ personal.comments }} Kommentare · {{ personal.ips }} IP-Adressen{% else %}✅ Keine Daten außer Namen mehr gespeichert.{% endif %}</p>
+    {% if ev.status == models.ARCHIVED %}
+      {% if left %}
+        <label class="row" style="font-weight:normal"><input type="checkbox" name="confirm" value="1" required style="width:auto"> Ja, endgültig anonymisieren</label>
+        <button class="btn danger" style="margin-top:.5rem">Anonymisieren</button>
+      {% endif %}
+    {% else %}
+      <p class="small muted">Erst möglich, wenn das Event auf „Archiv“ steht.</p>
+    {% endif %}
+  </form>
+  {% if actor.is_admin %}
+  <form method="post" action="/admin/e/{{ ev.id }}/delete" class="panel">
+    <strong>🗑 Event löschen</strong>
+    <p class="small muted">Löscht alles endgültig. Für alte Events lieber Status „Archiv“ nehmen.</p>
+    <label>Zum Bestätigen Titel eintippen<input name="confirm" autocomplete="off"></label>
+    <button class="btn danger" style="margin-top:.5rem">Endgültig löschen</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

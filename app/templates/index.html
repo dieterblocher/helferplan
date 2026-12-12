@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block brandbar %}{% endblock %}
+{% block body %}
+<main class="wrap center">
+  <img src="{{ brand().logo_url }}" alt="{{ brand().name }}" width="140" height="140" class="home-logo">
+  <h1>{{ brand().title }}</h1>
+  <p class="muted">Den Link zu deinem Helferplan bekommst du von der Orga, z. B. in der WhatsApp-Gruppe.</p>
+  <p><a class="muted small" href="/admin">Orga-Login</a></p>
+</main>
+{% endblock %}

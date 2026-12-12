@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Nicht gefunden' if code == 404 else 'Fehler' }} – {{ brand().title }}{% endblock %}
+{% block body %}
+<main class="wrap center">
+  <h1>{{ 'Nicht gefunden' if code == 404 else 'Hoppla' }}</h1>
+  <p>{{ msg }}</p>
+  <p class="muted small">Den aktuellen Link zum Helferplan bekommst du von der Orga, z. B. in der WhatsApp-Gruppe.</p>
+  <p><a class="btn" href="javascript:history.back()">Zurück</a></p>
+</main>
+{% endblock %}

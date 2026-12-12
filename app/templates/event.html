@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ ev.title }} – Helferplan{% endblock %}
+{% block body %}
+<header class="evhead">
+  <div class="wrap">
+    {% if ev.status != models.OPEN %}
+      <p class="badge st-{{ ev.status }}">{{ models.STATUS_LABELS[ev.status] }}{% if is_admin %} – Vorschau für Admins{% endif %}</p>
+    {% endif %}
+    <h1>{{ ev.title }}</h1>
+    {% if ev.location %}<p class="muted">📍 {{ ev.location }}</p>{% endif %}
+    {% if ev.description %}<div class="desc">{{ ev.description }}</div>{% endif %}
+    <p class="summary">
+      {% if open_total %}<strong>{{ open_total }}</strong> Plätze noch frei{% else %}Alle Schichten sind besetzt – danke! 🎉{% endif %}
+      {% if not can_signup %}<br><span class="muted">Eintragen ist derzeit nicht möglich.</span>
+      {% elif ev.signup_deadline %}<br><span class="muted">Eintragen bis {{ ev.signup_deadline|dt }} Uhr</span>{% endif %}
+    </p>
+    {% if not mine %}
+    <p class="viewtoggle">
+      <a class="{{ 'on' if not overview }}" href="/e/{{ ev.slug }}">☰ Liste</a><a class="{{ 'on' if overview }}" href="/e/{{ ev.slug }}?ansicht=uebersicht">▦ Übersicht</a>
+    </p>
+    {% endif %}
+  </div>
+  <nav class="daynav">
+    <div class="wrap">
+      {% for d, blocks in days %}<a href="#tag-{{ day_key(d) }}">{{ fmt_day(d, True) }}</a>{% endfor %}
+      {% if mine %}
+        <a class="mine on" href="/e/{{ ev.slug }}">Alle Schichten</a>
+      {% elif my_count %}
+        <a class="mine" href="/e/{{ ev.slug }}?mine=1">Meine ({{ my_count }})</a>
+      {% endif %}
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+  {% if err %}<p class="alert error">{{ err }}</p>{% endif %}
+  {% if mine %}
+    <p class="mineinfo">Deine Schichten · <a href="/e/{{ ev.slug }}/meine.ics">📅 In den Kalender übernehmen</a></p>
+  {% endif %}
+  {% if overview %}
+  {% macro link(s) %}/e/{{ ev.slug }}#s{{ s.id }}{% endmacro %}
+  {% include "_overview.html" %}
+  {% else %}
+  {% for d, blocks in days %}
+    <section class="day" id="tag-{{ day_key(d) }}">
+      <h2>{{ fmt_day(d) }}</h2>
+      {% for area, shifts in blocks %}
+        <div class="area">
+          <h3>{{ area.name }}</h3>
+          {% if area.note %}<p class="note">{{ area.note }}</p>{% endif %}
+          {% for shift in shifts %}
+            {% include "_shift.html" %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </section>
+  {% else %}
+    <p class="muted">{% if mine %}Du bist (in diesem Browser) noch nirgends eingetragen.{% else %}Noch keine Schichten angelegt.{% endif %}</p>
+  {% endfor %}
+  {% endif %}
+  <footer class="foot muted small">
+    {% if ev.contact %}Fragen oder Änderungen: {{ ev.contact }}<br>{% endif %}
+    Austragen geht nur im selben Browser, mit dem du dich eingetragen hast – sonst bitte bei der Orga melden.
+  </footer>
+</main>
+{% endblock %}

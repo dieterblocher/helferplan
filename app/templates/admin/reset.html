@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Passwort setzen – Helferplan{% endblock %}
+{% block body %}
+<main class="wrap narrow">
+  <h1>Passwort setzen</h1>
+  {% if not user %}
+    <p class="alert error">Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.</p>
+    <p><a class="btn" href="/admin/forgot">Neuen Link anfordern</a></p>
+  {% else %}
+    {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
+    <p>Für <strong>{{ user.email }}</strong>. Mindestens 10 Zeichen, gern ein Satz.</p>
+    <form method="post" action="/admin/reset/{{ token }}" class="stack">
+      <input type="email" name="email" value="{{ user.email }}" autocomplete="username" hidden>
+      <label>Neues Passwort<input type="password" name="password" required minlength="10" autocomplete="new-password" autofocus></label>
+      <label>Nochmal<input type="password" name="password2" required minlength="10" autocomplete="new-password"></label>
+      <button class="btn primary">Speichern und anmelden</button>
+    </form>
+  {% endif %}
+</main>
+{% endblock %}

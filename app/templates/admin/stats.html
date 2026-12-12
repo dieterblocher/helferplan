@@ -1,0 +1,19 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Statistik – Helferplan{% endblock %}
+{% block content %}
+<h1>Helfer-Statistik</h1>
+<p class="row">
+  <a class="btn small {{ 'primary' if not year }}" href="/admin/stats">Alle Jahre</a>
+  {% for y in years %}<a class="btn small {{ 'primary' if y == year }}" href="/admin/stats?year={{ y }}">{{ y }}</a>{% endfor %}
+</p>
+<table>
+  <tr><th>#</th><th>Name</th><th>Schichten</th><th>Stunden</th><th>Events</th></tr>
+  {% for p in rows %}
+    <tr><td>{{ loop.index }}</td><td>{{ p.name }}</td><td>{{ p.count }}</td><td>{{ '%.1f'|format(p.hours) }}</td>
+        <td class="small">{{ p.events|sort|join(', ') }}</td></tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Keine Daten.</td></tr>
+  {% endfor %}
+</table>
+<p class="muted small">Namen werden ohne Groß-/Kleinschreibung und doppelte Leerzeichen zusammengefasst. Stunden nur für Schichten mit Von/Bis und Bereiche mit „Stunden zählen“.</p>
+{% endblock %}

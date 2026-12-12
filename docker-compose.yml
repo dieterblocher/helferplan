@@ -1,0 +1,16 @@
+# Helferplan – Start:  cp .env.example .env  (anpassen)  →  docker compose up -d
+# Danach: http://<server>:8000/admin  (E-Mail leer lassen, ADMIN_PASSWORD aus der .env)
+# Hinter Traefik: zusätzlich docker-compose.traefik.yml verwenden (siehe README).
+services:
+  helferplan:
+    image: ghcr.io/dieterblocher/helferplan:latest   # feste Version empfohlen, z. B. :v0.3
+    # build: .                               # oder selbst bauen statt image
+    container_name: helferplan
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./data:/data                         # Datenbank, Logo, Backups – das ist alles, was man sichern muss
+    ports:
+      - "8000:8000"

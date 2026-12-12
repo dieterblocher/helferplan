@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ ev.title }} – Helferplan{% endblock %}
+{% block body %}
+<main class="wrap wide">
+  <p class="noprint"><button class="btn primary" onclick="window.print()">🖨 Drucken</button> <a href="/admin/e/{{ ev.id }}">zurück</a></p>
+  <h1>{{ ev.title }}</h1>
+  {% if ev.location %}<p>{{ ev.location }}</p>{% endif %}
+  {% for d in ev.dates %}
+    <h2>{{ fmt_day(d) }}</h2>
+    <table>
+      <tr><th style="width:22%">Bereich</th><th style="width:14%">Zeit</th><th style="width:8%">Plätze</th><th>Helfer</th></tr>
+      {% for a in ev.areas %}{% for s in a.shifts if s.date == d %}
+        <tr>
+          <td>{{ a.name }}{% if s.label %}<br><span class="muted">{{ s.label }}</span>{% endif %}</td>
+          <td>{{ s.time_text }}</td>
+          <td>{{ s.signups|length }}/{{ s.slots }}</td>
+          <td>
+            {% for su in s.signups %}{{ su.name }}{% if su.item %} ({{ su.item }}){% endif %}{% if show_phone and su.phone %} – {{ su.phone }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}
+            {% for _ in range(s.free) %}<br>________________{% endfor %}
+          </td>
+        </tr>
+      {% endfor %}{% endfor %}
+    </table>
+  {% endfor %}
+  <p class="muted small">Stand: {{ ev.logs[0].ts|dt if ev.logs else '' }}</p>
+</main>
+{% endblock %}

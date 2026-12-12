@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  {% set b = brand() %}
+  <title>{% block title %}{{ b.title }}{% endblock %}</title>
+  <meta name="theme-color" content="{{ b.color }}">
+  <link rel="icon" type="{{ b.logo_type }}" href="{{ b.logo_url }}">
+  <link rel="apple-touch-icon" href="{{ b.logo_url }}">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+  <style>:root { --brand: {{ b.color }}; --brand-dark: {{ b.color_dark }}; --brand-ink: {{ b.ink }}; }</style>
+  <script src="/static/htmx.min.js?v=2.0.11" defer></script>
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+  {% block brandbar %}<div class="brandbar"><div class="wrap"><img src="{{ b.logo_url }}" alt="" width="32" height="32"> {{ b.name }}</div></div>{% endblock %}
+  {% block body %}{% endblock %}
+  {% block version %}<p class="version">Helferplan v{{ version }}</p>{% endblock %}
+</body>
+</html>

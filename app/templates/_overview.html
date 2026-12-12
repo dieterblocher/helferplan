@@ -1,0 +1,24 @@
+{# Kompakte Übersicht. Erwartet: ev, link (Funktion shift → URL) #}
+<div class="ov-legend small">
+  <span class="chip empty">frei</span> <span class="chip part">teilweise</span> <span class="chip full">voll</span>
+</div>
+{% for day in overview_days(ev) %}
+  <section class="ov-day" id="tag-{{ day_key(day.date) }}">
+    <h2>{{ fmt_day(day.date) }} <span class="ov-sum">{{ day.taken }}/{{ day.slots }}</span></h2>
+    {% for area, shifts in day.rows %}
+      <div class="ov-row">
+        <div class="ov-area">{{ area.name }}</div>
+        <div class="ov-chips">
+          {% for s in shifts %}
+            <a class="chip {{ shift_state(s) }}" href="{{ link(s) }}" title="{{ area.name }} {{ s.time_text }} {{ s.label }}">
+              <span class="chip-t">{{ s.time_text or s.label or 'Plätze' }}</span>
+              <span class="chip-n">{{ s.signups|length }}/{{ s.slots }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </section>
+{% else %}
+  <p class="muted">Noch keine Schichten angelegt.</p>
+{% endfor %}

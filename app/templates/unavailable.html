@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<main class="wrap center">
+  <h1>{{ title }}</h1>
+  {% if status == models.DRAFT %}
+    <p class="big">🛠️</p>
+    <p>Dieser Helferplan wird gerade noch vorbereitet.</p>
+    <p class="muted">Bald kannst du dich hier für Schichten eintragen. Schau einfach später nochmal über denselben Link vorbei.</p>
+  {% else %}
+    <p class="big">🙏</p>
+    <p>Dieser Helferplan ist abgeschlossen.</p>
+    <p class="muted">Danke an alle, die geholfen haben! Bei Fragen wende dich bitte an die Orga.</p>
+  {% endif %}
+</main>
+{% endblock %}

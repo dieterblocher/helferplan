@@ -1,0 +1,56 @@
+{% extends "admin/_layout.html" %}
+{% block title %}{{ hook.name or 'Webhook' }} – Webhooks{% endblock %}
+{% block content %}
+<p class="small"><a href="/admin/webhooks">← Webhooks</a></p>
+<h1>{{ hook.name or 'Webhook' }}{% if not hook.active %} <span class="badge">aus</span>{% endif %}</h1>
+{% if msg %}<p class="alert {{ 'error' if 'fehlgeschlagen' in msg else 'ok' }}">{{ msg }}</p>{% endif %}
+
+<form method="post" action="/admin/webhooks/{{ hook.id }}" class="panel">
+  <div class="grid2">
+    <label>Name<input name="name" value="{{ hook.name }}"></label>
+    <label>Adresse<input type="url" name="url" value="{{ hook.url }}" required></label>
+    <label>Geheimnis für die Signatur (optional)
+      <input type="password" name="secret" autocomplete="new-password"
+             placeholder="{{ '•••••••• (gesetzt – leer lassen = unverändert)' if hook.secret else 'leer = ohne Signatur' }}">
+    </label>
+    <label><span><input type="checkbox" name="active" value="1" {% if hook.active %}checked{% endif %} style="width:auto"> aktiv</span></label>
+  </div>
+  {% if hook.secret %}<label class="row" style="font-weight:normal"><input type="checkbox" name="clear_secret" value="1" style="width:auto"> Geheimnis entfernen</label>{% endif %}
+  <p class="small muted">Mit Geheimnis trägt jeder Aufruf den Header <code>X-Helferplan-Signature: sha256=…</code> (HMAC-SHA256 über den Body). So kann n8n prüfen, dass er wirklich vom Helferplan kommt.</p>
+
+  <h3>Gilt für</h3>
+  <label class="row" style="font-weight:normal"><input type="radio" name="scope" value="all" {% if hook.all_events %}checked{% endif %} style="width:auto"> alle Events (auch künftige)</label>
+  <label class="row" style="font-weight:normal"><input type="radio" name="scope" value="some" {% if not hook.all_events %}checked{% endif %} style="width:auto"> nur diese Events:</label>
+  <div class="checklist" style="margin-left:1.6rem">
+    {% for e in events %}
+      <label><span><input type="checkbox" name="event_ids" value="{{ e.id }}" {% if e in hook.events %}checked{% endif %} style="width:auto">
+        {{ e.title }} <span class="badge st-{{ e.status }}">{{ models.STATUS_LABELS[e.status] }}</span></span></label>
+    {% else %}<p class="muted">Noch keine Events.</p>{% endfor %}
+  </div>
+  <div class="row" style="margin-top:.7rem">
+    <button class="btn primary">Speichern</button>
+    <button class="btn" formaction="/admin/webhooks/{{ hook.id }}/test">Test schicken</button>
+  </div>
+</form>
+
+<h2>Zustell-Protokoll <span class="muted small">(die letzten 100)</span></h2>
+<table>
+  <tr><th>Zeit</th><th>Aktion</th><th>Inhalt</th><th>Ergebnis</th></tr>
+  {% for d in hook.deliveries %}
+    <tr>
+      <td class="small">{{ d.ts|dt('%d.%m. %H:%M:%S') }}</td>
+      <td>{{ d.action }}</td>
+      <td class="small">{{ d.summary }}</td>
+      <td class="small">{% if d.ok %}<span class="badge st-offen">OK</span> HTTP {{ d.status_code }}{% else %}<span class="badge st-fehler">Fehler</span> {{ d.error }}{% endif %}
+        <span class="muted">· {{ d.duration_ms }} ms</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Noch keine Aufrufe. Mit „Test schicken“ ausprobieren.</td></tr>
+  {% endfor %}
+</table>
+
+<form method="post" action="/admin/webhooks/{{ hook.id }}/delete" class="panel" onsubmit="return confirm('Webhook löschen?')">
+  <button class="btn danger small">Webhook löschen</button>
+  <span class="small muted">Zum vorübergehenden Abschalten lieber „aktiv“ abhaken.</span>
+</form>
+{% endblock %}

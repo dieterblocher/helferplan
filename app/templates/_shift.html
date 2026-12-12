@@ -1,0 +1,66 @@
+{% set taken = shift.signups|length %}
+{% set state = 'full' if taken >= shift.slots else ('part' if taken > 0 else 'empty') %}
+<article class="shift {{ state }}" id="s{{ shift.id }}">
+  <div class="shead">
+    <div>
+      {% if shift.time_text %}<span class="time">{{ shift.time_text }}</span>{% endif %}
+      {% if shift.label %}<span class="label">{{ shift.label }}</span>{% endif %}
+    </div>
+    <span class="count">{{ taken }}/{{ shift.slots }}{% if state == 'full' %} · voll{% endif %}</span>
+  </div>
+
+  {% if shift.signups and ev.name_display != models.NAME_COUNT %}
+    <ul class="people">
+      {% for su in shift.signups %}
+        {% set own = my_token and su.token == my_token %}
+        <li class="{{ 'own' if own }}">
+          <span>{{ display_name(su.name, ev.name_display) }}{% if su.item %} <span class="item">– {{ su.item }}</span>{% endif %}</span>
+          {% if own and can_signup %}
+            <form method="post" action="/e/{{ ev.slug }}/u/{{ su.id }}/delete"
+                  hx-post="/e/{{ ev.slug }}/u/{{ su.id }}/delete" hx-target="#s{{ shift.id }}" hx-swap="outerHTML"
+                  hx-confirm="Wirklich austragen?">
+              <button class="x" title="Austragen" aria-label="Austragen">✕</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif shift.signups %}
+    {% set own_list = shift.signups|selectattr('token', 'equalto', my_token)|list if my_token else [] %}
+    {% if own_list %}
+      <ul class="people">
+        {% for su in own_list %}
+          <li class="own"><span>Du ({{ su.name }}){% if su.item %} – {{ su.item }}{% endif %}</span>
+          {% if can_signup %}
+            <form method="post" action="/e/{{ ev.slug }}/u/{{ su.id }}/delete"
+                  hx-post="/e/{{ ev.slug }}/u/{{ su.id }}/delete" hx-target="#s{{ shift.id }}" hx-swap="outerHTML"
+                  hx-confirm="Wirklich austragen?"><button class="x" aria-label="Austragen">✕</button></form>
+          {% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
+
+  {% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+  {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
+
+  {% if can_signup and state != 'full' %}
+    <details {% if open_form %}open{% endif %}>
+      <summary class="btn primary">+ {{ 'Eintragen' if not shift.area.ask_item else 'Ich bringe was mit' }}</summary>
+      <form class="signup" method="post" action="/e/{{ ev.slug }}/s/{{ shift.id }}"
+            hx-post="/e/{{ ev.slug }}/s/{{ shift.id }}" hx-target="#s{{ shift.id }}" hx-swap="outerHTML"
+            hx-disabled-elt="find button">
+        <label>Name<input name="name" required minlength="2" maxlength="120" value="{{ name_default }}" autocomplete="name" placeholder="Vor- und Nachname"></label>
+        {% if ev.phone_mode != models.PHONE_OFF %}
+          <label>Handy {% if ev.phone_mode == models.PHONE_OPTIONAL %}<span class="muted">(optional, nur für die Orga)</span>{% else %}<span class="muted">(nur für die Orga)</span>{% endif %}
+            <input name="phone" type="tel" maxlength="60" autocomplete="tel" {% if ev.phone_mode == models.PHONE_REQUIRED %}required{% endif %}></label>
+        {% endif %}
+        {% if shift.area.ask_item %}
+          <label>{{ shift.area.item_label }}<input name="item" required maxlength="200"></label>
+        {% endif %}
+        <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <button class="btn primary">Eintragen</button>
+      </form>
+    </details>
+  {% endif %}
+</article>

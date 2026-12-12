@@ -1,0 +1,101 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Einstellungen – Helferplan{% endblock %}
+{% block content %}
+<h1>Einstellungen</h1>
+{% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+{% if error %}<p class="alert error">{{ error }}</p>{% endif %}
+
+<h2>🎨 Verein &amp; Aussehen</h2>
+<form method="post" action="/admin/settings/branding" enctype="multipart/form-data" class="panel">
+  <div class="grid2">
+    <label>Vereinsname<input name="name" value="{{ br.settings.brand_name or '' }}" placeholder="{{ br.name }}" maxlength="120"></label>
+    <label>Seitentitel (optional)<input name="title" value="{{ br.settings.brand_title or '' }}" placeholder="Helferplan {{ br.name }}" maxlength="160"></label>
+    <label>Hauptfarbe
+      <span class="row"><input type="color" value="{{ br.color }}" style="width:3.2rem;padding:.1rem" oninput="this.nextElementSibling.value=this.value.toUpperCase()">
+      <input name="color" value="{{ br.settings.brand_color or '' }}" placeholder="{{ br.color }}" pattern="#[0-9a-fA-F]{6}" style="flex:1"></span>
+    </label>
+    <label>Logo / Wappen (PNG, JPEG oder WebP, quadratisch, max. 2 MB)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
+  </div>
+  <div class="row" style="margin-top:.6rem;align-items:center">
+    <img src="{{ br.logo_url }}" alt="" width="56" height="56" style="border-radius:8px">
+    <span class="small muted">{% if br.has_logo %}Eigenes Logo hochgeladen.{% else %}Standard-Logo – lade euer Wappen hoch.{% endif %}
+      Das Logo erscheint oben auf jeder Seite, auf dem QR-Aushang und als App-Icon/Favicon.</span>
+    {% if br.has_logo %}<label class="row" style="font-weight:normal"><input type="checkbox" name="remove_logo" value="1" style="width:auto"> Logo entfernen</label>{% endif %}
+  </div>
+  <p class="small muted">Felder leer lassen = Standard (bzw. CLUB_NAME, SITE_NAME, BRAND_COLOR aus der .env). Zu helle Farben bekommen automatisch dunkle Schrift.</p>
+  <button class="btn primary">Speichern</button>
+</form>
+
+<h2>✉️ Mailversand</h2>
+<p class="small muted">Für Einladungen und „Passwort vergessen“. Helfer bekommen keine Mails.
+  Aktuell:
+  {% if cfg.source == 'admin' %}<strong>eingerichtet hier in der Oberfläche</strong> ({{ cfg.host }}:{{ cfg.port }})
+  {% elif cfg.source == 'env' %}<strong>aus den Umgebungsvariablen SMTP_*</strong> ({{ cfg.host }}:{{ cfg.port }}) – Einträge hier haben Vorrang
+  {% else %}<strong>nicht eingerichtet</strong> – Links landen nur im Log und werden beim Einladen angezeigt{% endif %}
+</p>
+
+<form method="post" action="/admin/settings/mail" class="panel">
+  <div class="grid2">
+    <label>SMTP-Server<input name="host" value="{{ st.smtp_host or '' }}" placeholder="z. B. smtp.example.org"></label>
+    <label>Verschlüsselung
+      <select name="security">
+        {% for k, v in [('starttls', 'STARTTLS (meist Port 587)'), ('ssl', 'SSL/TLS (meist Port 465)'), ('none', 'keine (nur intern)')] %}
+          <option value="{{ k }}" {% if (st.smtp_security or 'starttls') == k %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Port<input name="port" inputmode="numeric" value="{{ st.smtp_port or '' }}" placeholder="587"></label>
+    <label>Benutzername<input name="user" value="{{ st.smtp_user or '' }}" autocomplete="off"></label>
+    <label>Passwort
+      <input type="password" name="password" autocomplete="new-password"
+             placeholder="{{ '•••••••• (gespeichert – leer lassen = unverändert)' if has_password else '' }}">
+    </label>
+    <label>Absender<input name="sender" value="{{ st.smtp_from or '' }}" placeholder="Helferplan {{ brand().name }} <helferplan@…>"></label>
+  </div>
+  {% if has_password %}<label class="row" style="font-weight:normal;margin-top:.4rem"><input type="checkbox" name="clear_password" value="1" style="width:auto"> gespeichertes Passwort löschen</label>{% endif %}
+  <p class="small muted">Server leer lassen, um wieder die Umgebungsvariablen zu nutzen. Das Passwort wird in der Datenbank gespeichert und hier nie wieder angezeigt.</p>
+  <button class="btn primary">Speichern</button>
+</form>
+
+<form method="post" action="/admin/settings/mail/test" class="panel row">
+  <input type="email" name="to" value="{{ actor.user.email if actor.user else '' }}" placeholder="Empfänger" style="flex:1;min-width:220px" required>
+  <button class="btn">Testmail schicken</button>
+</form>
+
+<h2>💾 Backup</h2>
+{% if bk.last_error %}<p class="alert error">Letztes Backup fehlgeschlagen ({{ bk.last_error_at|replace('T', ' ') }}): {{ bk.last_error }}</p>{% endif %}
+<div class="panel">
+  <p><strong>Nächtliches Backup:</strong>
+    {% if bk.keep_days %}jede Nacht ab {{ '%02d'|format(backup_hour) }}:00 nach <code>data/backups/</code>, die letzten {{ bk.keep_days }} Tage werden aufgehoben.{% else %}<strong>aus</strong>.{% endif %}
+    {% if bk.last_ok %}<br><span class="small">Letztes erfolgreiches Backup: {{ bk.last_ok|replace('T', ' ') }} ✅</span>{% endif %}</p>
+  <form method="post" action="/admin/settings/backup/config" class="row">
+    <label class="row" style="font-weight:normal">Aufheben (Tage, 0 = aus)
+      <input type="number" name="keep_days" min="0" max="365" value="{{ bk.keep_days }}" style="width:5.5rem"></label>
+    <label class="row" style="font-weight:normal"><input type="checkbox" name="notify" value="1" {% if bk.notify %}checked{% endif %} style="width:auto"> bei Fehler Mail an alle Admins</label>
+    <button class="btn small">Speichern</button>
+  </form>
+  <p class="small muted">Die Backups liegen auf derselben Platte wie die Datenbank – das hilft bei versehentlichem Löschen, nicht bei einem Plattenausfall. Den Ordner <code>data/backups/</code> deshalb zusätzlich auf Host-Ebene sichern (NAS, restic …).</p>
+
+  {% if backups %}
+  <table style="margin-top:.6rem">
+    <tr><th>Backup</th><th>Angelegt</th><th>Größe</th><th></th></tr>
+    {% for b in backups %}
+      <tr><td>{{ fmt_day(b.date, True) }} <span class="muted small">{{ b.name }}</span></td><td class="small">{{ b.mtime|dt }}</td>
+          <td class="small">{{ '%.0f'|format(b.size / 1024) }} KB</td>
+          <td><a class="btn small" href="/admin/settings/backups/{{ b.name }}">⬇</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted small">Noch keine Nacht-Backups vorhanden.</p>{% endif %}
+</div>
+<div class="panel">
+  <div class="row">
+    <a class="btn primary" href="/admin/settings/backup">⬇ Aktuellen Stand herunterladen</a>
+    <form method="post" action="/admin/settings/backup/now" class="inline"><button class="btn">💾 Jetzt Backup anlegen</button></form>
+  </div>
+  <p class="small muted">⚠️ Backups enthalten Handynummern, Passwort-Hashes und das SMTP-Passwort – sicher aufbewahren und nicht weitergeben.
+    Zurückspielen: Container stoppen, Datei als <code>data/helferplan.db</code> ablegen (Besitzer UID 1000), Container starten.</p>
+</div>
+
+<h2>🔔 Webhooks</h2>
+<p class="small muted">Webhooks (z. B. für n8n) verwaltest du unter <a href="/admin/webhooks">Webhooks</a>.</p>
+{% endblock %}

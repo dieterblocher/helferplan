@@ -1,0 +1,13 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Protokoll – {{ ev.title }}{% endblock %}
+{% block content %}
+<h1>Protokoll: <a href="/admin/e/{{ ev.id }}">{{ ev.title }}</a></h1>
+<table>
+  <tr><th>Zeit</th><th>Aktion</th><th>Wer</th><th>Details</th><th>IP</th></tr>
+  {% for l in ev.logs %}
+    <tr><td>{{ l.ts|dt }}</td><td>{{ l.action }}</td><td class="small">{{ l.actor or ('Helfer' if l.action in ('eingetragen', 'ausgetragen') else '') }}</td><td>{{ l.detail }}</td><td class="muted small">{{ l.ip }}</td></tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Noch keine Einträge.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

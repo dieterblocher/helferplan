@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Passwort vergessen – Helferplan{% endblock %}
+{% block body %}
+<main class="wrap narrow">
+  <h1>Passwort vergessen</h1>
+  {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
+  {% if sent %}
+    <p class="alert ok">Wenn die Adresse bei uns hinterlegt ist, kommt gleich eine Mail mit einem Link. Er ist 1 Stunde gültig. Schau auch im Spam-Ordner nach.</p>
+    <p class="small"><a href="/admin/login">Zurück zum Login</a></p>
+  {% else %}
+    <p>Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du ein neues Passwort setzt.</p>
+    <form method="post" action="/admin/forgot" class="stack">
+      <label>E-Mail<input type="email" name="email" required autocomplete="username" autofocus></label>
+      <button class="btn primary">Link schicken</button>
+    </form>
+    <p class="small"><a href="/admin/login">Zurück zum Login</a></p>
+  {% endif %}
+</main>
+{% endblock %}

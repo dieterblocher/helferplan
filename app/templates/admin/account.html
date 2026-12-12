@@ -1,0 +1,32 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Mein Zugang – Helferplan{% endblock %}
+{% block content %}
+<h1>Mein Zugang</h1>
+{% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+{% if error %}<p class="alert error">{{ error }}</p>{% endif %}
+{% if not actor.user %}
+  <div class="panel">
+    <p>Du bist mit dem <strong>Notfall-Zugang</strong> angemeldet (<code>ADMIN_PASSWORD</code>). Der hat kein eigenes Konto.</p>
+    <p>Leg unter <a href="/admin/users">Benutzer</a> einen persönlichen Zugang für dich an und melde dich künftig damit an.</p>
+  </div>
+{% else %}
+  <div class="grid2">
+    <form method="post" action="/admin/account" class="panel stack">
+      <strong>Name</strong>
+      <label>E-Mail<input value="{{ actor.user.email }}" disabled></label>
+      <label>Name (steht im Protokoll)<input name="name" value="{{ actor.user.name }}"></label>
+      <p class="small muted">Rolle: {{ models.ROLES[actor.user.role] }}</p>
+      <button class="btn primary">Speichern</button>
+    </form>
+    <form method="post" action="/admin/account/password" class="panel stack">
+      <strong>Passwort ändern</strong>
+      <input type="email" name="email" value="{{ actor.user.email }}" autocomplete="username" hidden>
+      <label>Aktuelles Passwort<input type="password" name="current" required autocomplete="current-password"></label>
+      <label>Neues Passwort (mind. 10 Zeichen)<input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+      <label>Nochmal<input type="password" name="password2" required minlength="10" autocomplete="new-password"></label>
+      <button class="btn primary">Passwort ändern</button>
+      <p class="small muted">Danach sind alle anderen Geräte abgemeldet.</p>
+    </form>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "admin/_layout.html" %}
+{% block title %}{{ u.label }} – Benutzer{% endblock %}
+{% block content %}
+<p class="small"><a href="/admin/users">← Benutzer</a></p>
+<h1>{{ u.label }}{% if not u.active %} <span class="badge">gesperrt</span>{% endif %}</h1>
+{% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+
+{% if invite_link %}
+  <div class="panel">
+    {% if mail_ok %}<p class="alert ok">Mail mit dem Link geht an {{ u.email }}.</p>
+    {% else %}<p class="alert error">Mailversand ist nicht eingerichtet (<a href="/admin/settings">Einstellungen</a>) – bitte diesen Link selbst an {{ u.email }} schicken:</p>{% endif %}
+    <div class="row" style="margin-top:.4rem">
+      <span class="linkbox" id="invlink">{{ invite_link }}</span>
+      <button class="btn small" type="button" onclick="navigator.clipboard.writeText(document.getElementById('invlink').textContent)">Kopieren</button>
+    </div>
+    <p class="small muted">Gültig {{ '1 Stunde' if u.password_hash else '7 Tage' }}, nur einmal benutzbar.</p>
+  </div>
+{% endif %}
+
+<form method="post" action="/admin/users/{{ u.id }}" class="panel">
+  <div class="grid2">
+    <label>E-Mail<input value="{{ u.email }}" disabled></label>
+    <label>Name<input name="name" value="{{ u.name }}"></label>
+    <label>Rolle
+      <select name="role" {% if is_self %}disabled{% endif %}>{% for k, v in models.ROLES.items() %}<option value="{{ k }}" {% if k == u.role %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    </label>
+    <label><span><input type="checkbox" name="active" value="1" {% if u.active %}checked{% endif %} {% if is_self %}disabled{% endif %} style="width:auto"> Zugang aktiv</span></label>
+  </div>
+  {% if is_self %}<p class="small muted">Rolle und Sperre kannst du bei dir selbst nicht ändern.</p>{% endif %}
+
+  <h3>Events, die {{ u.label }} bearbeiten darf</h3>
+  {% if u.is_admin %}<p class="small muted">Admins dürfen ohnehin alle Events bearbeiten. Die Auswahl gilt, falls die Rolle später auf Orga geht.</p>{% endif %}
+  <div class="checklist">
+    {% for e in events %}
+      <label><span><input type="checkbox" name="event_ids" value="{{ e.id }}" {% if e in u.events %}checked{% endif %} style="width:auto">
+        {{ e.title }} <span class="badge st-{{ e.status }}">{{ models.STATUS_LABELS[e.status] }}</span></span></label>
+    {% else %}
+      <p class="muted">Noch keine Events.</p>
+    {% endfor %}
+  </div>
+  <button class="btn primary" style="margin-top:.6rem">Speichern</button>
+</form>
+
+<div class="grid2">
+  <form method="post" action="/admin/users/{{ u.id }}/invite" class="panel">
+    <strong>✉️ {{ 'Link zum Passwort-Zurücksetzen' if u.password_hash else 'Einladung erneut' }} schicken</strong>
+    <p class="small muted">Schickt einen neuen Link an {{ u.email }} und zeigt ihn hier an.</p>
+    <button class="btn">Link schicken</button>
+  </form>
+  {% if not is_self %}
+  <form method="post" action="/admin/users/{{ u.id }}/delete" class="panel" onsubmit="return confirm('{{ u.label }} löschen?')">
+    <strong>🗑 Zugang löschen</strong>
+    <p class="small muted">Einträge im Protokoll bleiben. Zum vorübergehenden Sperren lieber „Zugang aktiv“ abhaken.</p>
+    <button class="btn danger">Löschen</button>
+  </form>
+  {% endif %}
+</div>
+<p class="small muted">Angelegt {{ u.created_at|dt }} · letzter Login {{ u.last_login|dt or '–' }}</p>
+{% endblock %}

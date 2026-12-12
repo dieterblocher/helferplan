@@ -1,0 +1,20 @@
+# Ergänzung für Traefik (v2/v3) auf demselben Host:
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+# In der .env:  DOMAIN=helfer.example.org   BASE_URL=https://helfer.example.org   FORWARDED_ALLOW_IPS=*
+# Netzwerk, Entrypoint und Cert-Resolver ggf. an die eigene Traefik-Konfiguration anpassen.
+services:
+  helferplan:
+    ports: !reset []                         # nicht direkt erreichbar, nur über Traefik
+    networks: [traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik
+      - traefik.http.routers.helferplan.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.helferplan.entrypoints=websecure
+      - traefik.http.routers.helferplan.tls=true
+      - traefik.http.routers.helferplan.tls.certresolver=letsencrypt
+      - traefik.http.services.helferplan.loadbalancer.server.port=8000
+
+networks:
+  traefik:
+    external: true

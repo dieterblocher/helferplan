@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Aushang – {{ ev.title }}{% endblock %}
+{% block brandbar %}{% endblock %}
+{% block version %}{% endblock %}
+{% block body %}
+<p class="noprint wrap" style="padding-top:1rem">
+  <button class="btn primary" onclick="window.print()">🖨 Drucken</button>
+  <a class="btn" href="/admin/e/{{ ev.id }}/qr.svg" download>⬇ QR-Code als SVG</a>
+  <a href="/admin/e/{{ ev.id }}">zurück</a>
+  {% if ev.status != models.OPEN %}<span class="badge st-{{ ev.status }}">Achtung: Status {{ models.STATUS_LABELS[ev.status] }} – der Link zeigt noch keine Schichten</span>{% endif %}
+</p>
+<main class="poster">
+  <img src="{{ brand().logo_url }}" alt="{{ brand().name }}" class="poster-logo">
+  <h1>{{ ev.title }}</h1>
+  {% if ev.first_date %}<p class="poster-date">{{ fmt_day(ev.first_date) }}{% if ev.last_date != ev.first_date %} – {{ fmt_day(ev.last_date) }}{% endif %}</p>{% endif %}
+  <p class="poster-call">Wir brauchen dich! 💪<br>Scan den Code und trag dich für eine Schicht ein.</p>
+  <div class="poster-qr">{{ qr|safe }}</div>
+  <p class="poster-url">{{ url }}</p>
+  {% if ev.pin %}<p class="poster-pin">Code: <strong>{{ ev.pin }}</strong></p>{% endif %}
+  <p class="muted">Ohne Anmeldung, ohne App – einfach Namen eintragen.</p>
+</main>
+{% endblock %}

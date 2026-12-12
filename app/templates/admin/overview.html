@@ -1,0 +1,8 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Übersicht – {{ ev.title }}{% endblock %}
+{% block content %}
+<p class="noprint small"><a href="/admin/e/{{ ev.id }}">← {{ ev.title }}</a> · <button class="btn small" onclick="window.print()">🖨 Drucken</button></p>
+<h1>{{ ev.title }} <span class="muted small">{{ ev.total_signups }}/{{ ev.total_slots }} belegt</span></h1>
+{% macro link(s) %}/admin/e/{{ ev.id }}#sh{{ s.id }}{% endmacro %}
+{% include "_overview.html" %}
+{% endblock %}
