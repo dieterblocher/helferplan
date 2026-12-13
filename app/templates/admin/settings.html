@@ -6,7 +6,7 @@
 {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
 
 <h2>🎨 Verein &amp; Aussehen</h2>
-<form method="post" action="/admin/settings/branding" enctype="multipart/form-data" class="panel">
+<form method="post" action="/admin/settings/branding" enctype="multipart/form-data" class="panel">{{ csrf_input() }}
   <div class="grid2">
     <label>Vereinsname<input name="name" value="{{ br.settings.brand_name or '' }}" placeholder="{{ br.name }}" maxlength="120"></label>
     <label>Seitentitel (optional)<input name="title" value="{{ br.settings.brand_title or '' }}" placeholder="Helferplan {{ br.name }}" maxlength="160"></label>
@@ -26,6 +26,18 @@
   <button class="btn primary">Speichern</button>
 </form>
 
+<h2>📘 Anleitung für die Orga</h2>
+<form method="post" action="/admin/settings/guide" enctype="multipart/form-data" class="panel">{{ csrf_input() }}
+  <p class="small muted">Eine eigene Anleitung als PDF (max. 20 MB). Sie erscheint für alle Orga- und Admin-Zugänge oben in der Leiste unter „📘 Anleitung“ – nicht öffentlich.</p>
+  <div class="row">
+    <input type="file" name="guide" accept="application/pdf" style="flex:1;min-width:220px">
+    <button class="btn primary">Hochladen</button>
+    {% if br.has_guide %}<a class="btn" href="/admin/anleitung" target="_blank">Ansehen</a>
+      <button class="btn danger" name="remove_guide" value="1" onclick="return confirm('Anleitung entfernen?')">Entfernen</button>{% endif %}
+  </div>
+  <p class="small">{% if br.has_guide %}✅ Anleitung ist hochgeladen.{% else %}Noch keine Anleitung hochgeladen.{% endif %}</p>
+</form>
+
 <h2>✉️ Mailversand</h2>
 <p class="small muted">Für Einladungen und „Passwort vergessen“. Helfer bekommen keine Mails.
   Aktuell:
@@ -34,7 +46,7 @@
   {% else %}<strong>nicht eingerichtet</strong> – Links landen nur im Log und werden beim Einladen angezeigt{% endif %}
 </p>
 
-<form method="post" action="/admin/settings/mail" class="panel">
+<form method="post" action="/admin/settings/mail" class="panel">{{ csrf_input() }}
   <div class="grid2">
     <label>SMTP-Server<input name="host" value="{{ st.smtp_host or '' }}" placeholder="z. B. smtp.example.org"></label>
     <label>Verschlüsselung
@@ -57,7 +69,7 @@
   <button class="btn primary">Speichern</button>
 </form>
 
-<form method="post" action="/admin/settings/mail/test" class="panel row">
+<form method="post" action="/admin/settings/mail/test" class="panel row">{{ csrf_input() }}
   <input type="email" name="to" value="{{ actor.user.email if actor.user else '' }}" placeholder="Empfänger" style="flex:1;min-width:220px" required>
   <button class="btn">Testmail schicken</button>
 </form>
@@ -68,7 +80,7 @@
   <p><strong>Nächtliches Backup:</strong>
     {% if bk.keep_days %}jede Nacht ab {{ '%02d'|format(backup_hour) }}:00 nach <code>data/backups/</code>, die letzten {{ bk.keep_days }} Tage werden aufgehoben.{% else %}<strong>aus</strong>.{% endif %}
     {% if bk.last_ok %}<br><span class="small">Letztes erfolgreiches Backup: {{ bk.last_ok|replace('T', ' ') }} ✅</span>{% endif %}</p>
-  <form method="post" action="/admin/settings/backup/config" class="row">
+  <form method="post" action="/admin/settings/backup/config" class="row">{{ csrf_input() }}
     <label class="row" style="font-weight:normal">Aufheben (Tage, 0 = aus)
       <input type="number" name="keep_days" min="0" max="365" value="{{ bk.keep_days }}" style="width:5.5rem"></label>
     <label class="row" style="font-weight:normal"><input type="checkbox" name="notify" value="1" {% if bk.notify %}checked{% endif %} style="width:auto"> bei Fehler Mail an alle Admins</label>
@@ -90,7 +102,7 @@
 <div class="panel">
   <div class="row">
     <a class="btn primary" href="/admin/settings/backup">⬇ Aktuellen Stand herunterladen</a>
-    <form method="post" action="/admin/settings/backup/now" class="inline"><button class="btn">💾 Jetzt Backup anlegen</button></form>
+    <form method="post" action="/admin/settings/backup/now" class="inline">{{ csrf_input() }}<button class="btn">💾 Jetzt Backup anlegen</button></form>
   </div>
   <p class="small muted">⚠️ Backups enthalten Handynummern, Passwort-Hashes und das SMTP-Passwort – sicher aufbewahren und nicht weitergeben.
     Zurückspielen: Container stoppen, Datei als <code>data/helferplan.db</code> ablegen (Besitzer UID 1000), Container starten.</p>

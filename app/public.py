@@ -71,13 +71,18 @@ def _remembered_name(request: Request) -> str:
 
 
 def _card(request: Request, ev: models.Event, shift: models.Shift, *, msg: str = "", error: str = "",
-          token: str | None = None, name: str | None = None) -> HTMLResponse:
+          token: str | None = None, name: str | None = None, cal: bool = False) -> HTMLResponse:
     return util.templates.TemplateResponse(request, "_shift.html", {
         "ev": ev, "shift": shift, "my_token": token if token is not None else _token(request),
-        "can_signup": ev.signup_open(), "msg": msg, "error": error,
+        "can_signup": ev.signup_open(), "msg": msg, "error": error, "ask_email": _ask_email(ev),
         "name_default": name if name is not None else _remembered_name(request),
-        "open_form": bool(error),
+        "open_form": bool(error), "cal": cal,
     })
+
+
+def _ask_email(ev: models.Event) -> bool:
+    """E-Mail nur abfragen, wenn sie auch benutzt wird: Erinnerung an und Mailversand eingerichtet."""
+    return ev.email_mode == models.EMAIL_OPTIONAL and ev.reminder and util.mail_configured()
 
 
 @router.get("/e/{slug}", response_class=HTMLResponse)
@@ -101,9 +106,10 @@ def event_page(slug: str, request: Request, mine: int = 0, ansicht: str = "", db
     open_total = sum(s.free for s in ev.shifts)
     return util.templates.TemplateResponse(request, "event.html", {
         "ev": ev, "days": days, "mine": mine, "my_token": token, "my_count": my_count,
-        "can_signup": ev.signup_open(), "name_default": _remembered_name(request),
+        "can_signup": ev.signup_open(), "name_default": _remembered_name(request), "ask_email": _ask_email(ev),
         "open_total": open_total, "is_admin": _is_admin(request, db, ev),
-        "overview": ansicht == "uebersicht" and not mine, "err": _err_from_query(request),
+        # Standard ist die kompakte Übersicht; die Liste (zum Eintragen) mit ?ansicht=liste
+        "overview": ansicht != "liste" and not mine, "err": _err_from_query(request),
     })
 
 
@@ -123,19 +129,29 @@ def submit_pin(slug: str, request: Request, pin: str = Form(""), db: Session = D
 
 @router.post("/e/{slug}/s/{shift_id}", response_class=HTMLResponse)
 def signup(slug: str, shift_id: int, request: Request, bg: BackgroundTasks,
-           name: str = Form(""), phone: str = Form(""), item: str = Form(""), comment: str = Form(""),
-           website: str = Form(""),  # Honeypot
+           vorname: str = Form(""), nachname: str = Form(""),
+           name: str = Form(""),  # alte Seiten im Browser-Cache: ein Feld für den ganzen Namen
+           phone: str = Form(""), email: str = Form(""), item: str = Form(""),
+           comment: str = Form(""), website: str = Form(""),  # Honeypot
            db: Session = Depends(models.get_db)):
     ev = _get_event(db, slug, request)
     shift = db.get(models.Shift, shift_id)
     if not shift or shift.area.event_id != ev.id:
         raise HTTPException(404)
     htmx = request.headers.get("HX-Request") == "true"
+    vorname, nachname = " ".join(vorname.split())[:60], " ".join(nachname.split())[:60]
+    split = bool(vorname or nachname)
+    if split:
+        remember = f"{vorname}\t{nachname}"          # fürs Formular und das Cookie
+        name = f"{vorname} {nachname}".strip()
+    else:
+        name = " ".join(name.split())[:120]
+        remember = name
 
     def fail(err: str, code: int = 400):
         if htmx:
-            return _card(request, ev, shift, error=err, name=name)
-        return RedirectResponse(f"/e/{ev.slug}?{_err_qs(err)}#s{shift.id}", status_code=303)
+            return _card(request, ev, shift, error=err, name=remember)
+        return RedirectResponse(f"/e/{ev.slug}?ansicht=liste&{_err_qs(err)}#s{shift.id}", status_code=303)
 
     if not _pin_ok(request, db, ev):
         return fail("Bitte Seite neu laden und Code eingeben.")
@@ -146,16 +162,25 @@ def signup(slug: str, shift_id: int, request: Request, bg: BackgroundTasks,
     ip = util.client_ip(request)
     if not util.rate_limiter.allow("act:" + ip):
         return fail("Zu viele Einträge in kurzer Zeit – bitte etwas warten.")
-    name = " ".join(name.split())[:120]
     phone = phone.strip()[:60]
     item = item.strip()[:200]
     comment = comment.strip()[:300]
+    if split and not (vorname and nachname):
+        return fail("Bitte Vor- und Nachnamen eintragen.")
+    if split and ev.name_display != models.NAME_FULL and len(nachname.rstrip(".")) < 2:
+        return fail("Bitte den ganzen Nachnamen eintragen – öffentlich wird er sowieso abgekürzt.")
     if len(name) < 2:
         return fail("Bitte deinen Namen eintragen.")
-    if ev.phone_mode == models.PHONE_REQUIRED and len(phone) < 5:
-        return fail("Bitte deine Handynummer angeben.")
     if ev.phone_mode == models.PHONE_OFF:
         phone = ""
+    if ev.phone_mode == models.PHONE_REQUIRED and not phone:
+        return fail("Bitte deine Handynummer angeben.")
+    phone = util.norm_phone(phone)
+    if phone is None:
+        return fail(util.PHONE_ERROR)
+    email = email.strip()[:200] if _ask_email(ev) else ""
+    if email and not util.EMAIL_RE.match(email):
+        return fail("Die E-Mail-Adresse sieht nicht richtig aus.")
     if shift.area.ask_item and not item:
         return fail(f"Bitte ausfüllen: {shift.area.item_label}")
     if shift.full:
@@ -164,7 +189,7 @@ def signup(slug: str, shift_id: int, request: Request, bg: BackgroundTasks,
         return fail(f"{name} ist hier schon eingetragen.")
 
     token = _token(request) or secrets.token_urlsafe(24)
-    su = models.Signup(shift=shift, name=name, phone=phone or None, item=item, comment=comment, token=token)
+    su = models.Signup(shift=shift, name=name, phone=phone or None, email=email or None, item=item, comment=comment, token=token)
     db.add(su)
     detail = f"{name} → {shift.area.name}, {util.fmt_day(shift.date, True)} {shift.time_text} {shift.label}".strip()
     if item:
@@ -191,10 +216,11 @@ def signup(slug: str, shift_id: int, request: Request, bg: BackgroundTasks,
     bg.add_task(webhooks.dispatch, ev.id, util.webhook_payload("eingetragen", ev, shift, name, item))
 
     if htmx:
-        resp = _card(request, ev, shift, msg=warn or "Danke, du bist eingetragen! 🙌", token=token, name=name)
+        resp = _card(request, ev, shift, msg=warn or "Danke, du bist eingetragen! 🙌", token=token, name=remember,
+                     cal=shift.date is not None)
     else:
-        resp = RedirectResponse(f"/e/{ev.slug}#s{shift.id}", status_code=303)
-    _set_cookies(resp, token, name)
+        resp = RedirectResponse(f"/e/{ev.slug}?ansicht=liste#s{shift.id}", status_code=303)
+    _set_cookies(resp, token, remember)
     return resp
 
 
@@ -221,7 +247,7 @@ def unsign(slug: str, signup_id: int, request: Request, bg: BackgroundTasks,
     if err:
         if htmx:
             return _card(request, ev, shift, error=err)
-        return RedirectResponse(f"/e/{ev.slug}?{_err_qs(err)}#s{shift.id}", status_code=303)
+        return RedirectResponse(f"/e/{ev.slug}?ansicht=liste&{_err_qs(err)}#s{shift.id}", status_code=303)
     name, item = su.name, su.item
     util.add_log(db, ev, "ausgetragen",
                  f"{name} ← {shift.area.name}, {util.fmt_day(shift.date, True)} {shift.time_text} {shift.label}".strip(),
@@ -232,7 +258,7 @@ def unsign(slug: str, signup_id: int, request: Request, bg: BackgroundTasks,
     bg.add_task(webhooks.dispatch, ev.id, util.webhook_payload("ausgetragen", ev, shift, name, item))
     if htmx:
         return _card(request, ev, shift, msg="Du bist ausgetragen.")
-    return RedirectResponse(f"/e/{ev.slug}#s{shift.id}", status_code=303)
+    return RedirectResponse(f"/e/{ev.slug}?ansicht=liste#s{shift.id}", status_code=303)
 
 
 VTIMEZONE_BERLIN = [
@@ -247,6 +273,29 @@ VTIMEZONE_BERLIN = [
 
 def _ics_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def _ics_duration(d: dt.timedelta) -> str:
+    minutes = int(d.total_seconds() // 60)
+    return f"-PT{minutes // 60}H{minutes % 60}M"
+
+
+def _ics_alarms(ev: models.Event, s: models.Shift, summary: str) -> list[str]:
+    """Erinnerungen im Kalender (Apple, Outlook; Google nimmt beim Import seine eigenen):
+    am Vorabend zur Erinnerungs-Uhrzeit des Events und 2 Stunden vor Beginn."""
+    start = dt.datetime.combine(s.date, s.start or dt.time(0))
+    evening = dt.datetime.combine(s.date - dt.timedelta(days=1), ev.reminder_time or models.DEFAULT_REMINDER_TIME)
+    before = [start - evening]
+    if s.start:
+        before.append(dt.timedelta(hours=2))
+    out = []
+    for i, d in enumerate(before):
+        if i == 0 and s.start and d <= dt.timedelta(hours=2):
+            continue                                     # Vorabend läge nach der 2-h-Erinnerung
+        text = "Morgen" if i == 0 else "In 2 Stunden"
+        out += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(f'{text}: {summary}')}",
+                f"TRIGGER:{_ics_duration(d)}", "END:VALARM"]
+    return out
 
 
 @router.get("/e/{slug}/meine.ics")
@@ -275,6 +324,7 @@ def my_ics(slug: str, request: Request, db: Session = Depends(models.get_db)):
             lines += [f"SUMMARY:{_ics_escape(summary)}", f"DESCRIPTION:{_ics_escape(desc)}"]
             if ev.location:
                 lines.append(f"LOCATION:{_ics_escape(ev.location)}")
+            lines += _ics_alarms(ev, s, summary)
             lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return Response("\r\n".join(lines) + "\r\n", media_type="text/calendar; charset=utf-8",

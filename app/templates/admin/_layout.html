@@ -5,6 +5,7 @@
 <div class="topbar"><div class="wrap wide">
   <a href="/admin" class="brand"><img src="{{ brand().logo_url }}" alt="" width="28" height="28"> Helferplan-Admin</a>
   <a href="/admin/stats">📊 Statistik</a>
+  {% if brand().has_guide %}<a href="/admin/anleitung" target="_blank">📘 Anleitung</a>{% endif %}
   {% if actor and actor.is_admin %}<a href="/admin/users">👥 Benutzer</a><a href="/admin/webhooks">🔔 Webhooks</a><a href="/admin/settings">⚙️ Einstellungen</a>{% endif %}
   <span class="sp"></span>
   {% if actor %}<a href="/admin/account" title="Mein Zugang">👤 {{ actor.label }}</a>{% endif %}

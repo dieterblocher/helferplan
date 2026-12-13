@@ -9,7 +9,7 @@
   <meta name="theme-color" content="{{ b.color }}">
   <link rel="icon" type="{{ b.logo_type }}" href="{{ b.logo_url }}">
   <link rel="apple-touch-icon" href="{{ b.logo_url }}">
-  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/style.css?v={{ static_v['style.css'] }}">
   <style>:root { --brand: {{ b.color }}; --brand-dark: {{ b.color_dark }}; --brand-ink: {{ b.ink }}; }</style>
   <script src="/static/htmx.min.js?v=2.0.11" defer></script>
 </head>

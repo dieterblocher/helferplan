@@ -4,11 +4,13 @@
   Zusätzlich WEBHOOK_URL aus der Umgebung (falls gesetzt, ohne Protokoll).
 - Mit Geheimnis: Header  X-Helferplan-Signature: sha256=<HMAC-SHA256 des Bodys>
 - Jeder Aufruf landet im Zustell-Protokoll (die letzten KEEP pro Webhook).
-- Nie Handynummern im Payload.
+- Nie Handynummern im Payload – Ausnahme: Erinnerungen (reminders.py) an Webhooks, bei denen
+  „Erinnerungen“ eingeschaltet ist; das geht nur mit Geheimnis und https (reminder_allowed).
 """
 import hashlib
 import hmac
 import json
+import datetime as dt
 import time
 
 import httpx
@@ -54,6 +56,11 @@ def deliver(db, hook: models.Webhook, payload: dict) -> models.WebhookDelivery:
     return d
 
 
+def reminder_allowed(hook: models.Webhook) -> bool:
+    """Handynummern gehen nur signiert und verschlüsselt raus."""
+    return bool(hook.secret) and hook.url.lower().startswith("https://")
+
+
 def dispatch(event_id: int, payload: dict) -> None:
     """Als Hintergrund-Task aufrufen: eigene DB-Sitzung."""
     with models.SessionLocal() as db:
@@ -67,6 +74,16 @@ def dispatch(event_id: int, payload: dict) -> None:
 
 
 def test_payload(actor_label: str) -> dict:
-    return {"action": "test", "event": branding.get()['title'], "event_url": config.BASE_URL, "area": "Test",
+    return {"action": "test", "event": branding.get()['title'], "event_url": config.BASE_URL, "channel": "", "area": "Test",
             "date": None, "day": "", "time": "", "label": "", "name": actor_label, "item": "",
             "taken": 0, "slots": 0}
+
+
+def test_reminder_payload() -> dict:
+    """Beispiel-Erinnerung mit Platzhaltern (keine echten Daten), zum Einrichten in n8n."""
+    tomorrow = dt.date.today() + dt.timedelta(days=1)
+    from .util import fmt_day
+    return {"action": "erinnerung", "event_id": 0, "event": "Test-Event", "event_url": config.BASE_URL, "channel": "", "area": "Küche",
+            "date": tomorrow.isoformat(), "day": fmt_day(tomorrow), "time": "11:00–14:30", "label": "Schicht 1",
+            "name": "Max Mustermann", "item": "", "taken": 2, "slots": 3, "phone": "+491700000000",
+            "contact": "Orga, 0171 0000000", "location": "Sportplatz", "test": True}

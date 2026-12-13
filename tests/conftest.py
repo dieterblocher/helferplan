@@ -16,6 +16,35 @@ from app.main import app  # noqa: E402
 PW = "geheimes-passwort-1"
 
 
+def session_data(c: TestClient) -> dict:
+    """Inhalt der (signierten) Admin-Session aus dem Cookie lesen."""
+    import base64
+    import json
+    raw = c.cookies.get("hp_admin")
+    if not raw:
+        return {}
+    payload = raw.split(".")[0]
+    return json.loads(base64.b64decode(payload + "=" * (-len(payload) % 4)))
+
+
+class CsrfClient(TestClient):
+    """Verhält sich wie ein Browser mit geöffnetem Admin-Formular: schickt bei POST /admin/…
+    das CSRF-Token der eigenen Sitzung mit (holt vorher eins, falls noch keins da ist).
+    Mit csrf=False wird es weggelassen – für Tests des Schutzes selbst."""
+
+    def request(self, method, url, *args, csrf: bool = True, **kw):
+        if csrf and method.upper() == "POST" and str(url).startswith("/admin"):
+            tok = session_data(self).get("csrf")
+            if not tok:
+                super().request("GET", "/admin/login")
+                tok = session_data(self).get("csrf")
+            kw["headers"] = {"X-CSRF-Token": tok, **(kw.get("headers") or {})}
+        return super().request(method, url, *args, **kw)
+
+    def post(self, url, *args, csrf: bool = True, **kw):
+        return self.request("POST", url, *args, csrf=csrf, **kw)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _app():
     with TestClient(app):  # Lifespan → init_db (Alembic)
@@ -40,7 +69,7 @@ def link_from(body: str) -> str:
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return CsrfClient(app)
 
 
 @pytest.fixture

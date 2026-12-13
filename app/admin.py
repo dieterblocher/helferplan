@@ -12,9 +12,9 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy.orm import Session
 
-from . import auth, branding, config, models, util
+from . import auth, branding, config, models, util, webhooks
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(auth.csrf_protect)])
 
 
 # ---------------------------------------------------------------- Zugriff
@@ -342,6 +342,30 @@ async def save_branding(request: Request, db: Session = Depends(models.get_db)):
     return _redirect_msg("/admin/settings", "Aussehen gespeichert.")
 
 
+@router.post("/settings/guide", dependencies=[SuperDep])
+async def save_guide(request: Request, db: Session = Depends(models.get_db)):
+    form = await request.form()
+    f = form.get("guide")
+    if form.get("remove_guide"):
+        branding.remove_guide()
+        return _redirect_msg("/admin/settings", "Anleitung entfernt.")
+    if f is None or not getattr(f, "filename", ""):
+        return _settings_page(request, db, "Bitte eine PDF-Datei auswählen.", 400)
+    err = branding.save_guide(await f.read(branding.MAX_GUIDE_BYTES + 1))
+    if err:
+        return _settings_page(request, db, err, 400)
+    return _redirect_msg("/admin/settings", "Anleitung hochgeladen – sie steht jetzt oben in der Leiste für alle Orga-Zugänge.")
+
+
+@router.get("/anleitung", dependencies=[AdminDep])
+def guide(request: Request):
+    f = branding.guide_file()
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, media_type="application/pdf", filename="Helferplan-Anleitung.pdf",
+                        content_disposition_type="inline")
+
+
 @router.post("/settings/mail", dependencies=[SuperDep])
 def save_mail_settings(request: Request, host: str = Form(""), port: str = Form(""), security: str = Form("starttls"),
                        user: str = Form(""), password: str = Form(""), clear_password: str = Form(""),
@@ -464,7 +488,8 @@ def webhook_detail(hook_id: int, request: Request, db: Session = Depends(models.
 @router.post("/webhooks/{hook_id}", dependencies=[SuperDep])
 def save_webhook(hook_id: int, request: Request, name: str = Form(""), url: str = Form(""), secret: str = Form(""),
                  clear_secret: str = Form(""), active: str = Form(""), scope: str = Form("all"),
-                 event_ids: list[int] = Form([]), db: Session = Depends(models.get_db)):
+                 reminders: str = Form(""), event_ids: list[int] = Form([]), db: Session = Depends(models.get_db)):
+    from . import webhooks
     hook = _hook(db, hook_id)
     hook.name, hook.url, hook.active = name.strip()[:120], _hook_form(url), bool(active)
     hook.all_events = scope != "some"
@@ -474,8 +499,13 @@ def save_webhook(hook_id: int, request: Request, name: str = Form(""), url: str 
         hook.secret = ""
     elif secret:
         hook.secret = secret.strip()[:200]
+    hook.reminders = bool(reminders)
+    msg = "Gespeichert."
+    if hook.reminders and not webhooks.reminder_allowed(hook):
+        hook.reminders = False
+        msg = "Gespeichert – Erinnerungen aber NICHT eingeschaltet: Die enthalten Handynummern und gehen nur an eine https-Adresse mit Geheimnis."
     db.commit()
-    return _redirect_msg(f"/admin/webhooks/{hook.id}", "Gespeichert.")
+    return _redirect_msg(f"/admin/webhooks/{hook.id}", msg)
 
 
 @router.post("/webhooks/{hook_id}/test", dependencies=[SuperDep])
@@ -484,6 +514,17 @@ def test_webhook(hook_id: int, request: Request, db: Session = Depends(models.ge
     hook = _hook(db, hook_id)
     d = webhooks.deliver(db, hook, webhooks.test_payload(request.state.actor.label))
     msg = f"Test zugestellt (HTTP {d.status_code}, {d.duration_ms} ms)." if d.ok else f"Test fehlgeschlagen: {d.error}"
+    return _redirect_msg(f"/admin/webhooks/{hook.id}", msg)
+
+
+@router.post("/webhooks/{hook_id}/test-reminder", dependencies=[SuperDep])
+def test_reminder_webhook(hook_id: int, request: Request, db: Session = Depends(models.get_db)):
+    from . import webhooks
+    hook = _hook(db, hook_id)
+    if not webhooks.reminder_allowed(hook):
+        return _redirect_msg(f"/admin/webhooks/{hook.id}", "Test fehlgeschlagen: Erinnerungen gehen nur an https mit Geheimnis.")
+    d = webhooks.deliver(db, hook, webhooks.test_reminder_payload())
+    msg = f"Test-Erinnerung zugestellt (HTTP {d.status_code})." if d.ok else f"Test fehlgeschlagen: {d.error}"
     return _redirect_msg(f"/admin/webhooks/{hook.id}", msg)
 
 
@@ -526,12 +567,20 @@ def edit_event(event_id: int, request: Request, db: Session = Depends(models.get
     sus = [su for s in ev.shifts for su in s.signups]
     personal = {
         "phones": sum(1 for su in sus if su.phone),
+        "emails": sum(1 for su in sus if su.email),
         "tokens": sum(1 for su in sus if su.token),
         "comments": sum(1 for su in sus if su.comment),
         "ips": sum(1 for lg in ev.logs if lg.ip),
     }
+    hooks = [h for h in db.query(models.Webhook).filter_by(active=True, reminders=True).all() if h.applies_to(ev.id)]
+    reminder_info = {"mail": util.mail_configured(), "hooks": hooks,
+                     "sent": sum(1 for su in sus if su.reminded_at)}
     return render(request, "admin/event.html", {
         "ev": ev, "public_url": f"{config.BASE_URL}/e/{ev.slug}", "all_shifts": all_shifts, "personal": personal,
+        "reminder_info": reminder_info, "notify_on": _notify_on(request, ev),
+        "notify_muted": ev.id in request.session.get(MUTE_KEY, []),
+        "has_hooks": bool(config.WEBHOOK_URL) or any(
+            h.applies_to(ev.id) for h in db.query(models.Webhook).filter_by(active=True)),
     })
 
 
@@ -540,7 +589,9 @@ def save_settings(event_id: int, request: Request, title: str = Form(...), locat
                   description: str = Form(""), status: str = Form(models.DRAFT),
                   name_display: str = Form(models.NAME_SHORT), phone_mode: str = Form(models.PHONE_OPTIONAL),
                   pin: str = Form(""), signup_deadline: str = Form(""), phone_retention_days: int = Form(90),
-                  contact: str = Form(""), db: Session = Depends(models.get_db)):
+                  contact: str = Form(""), email_mode: str = Form(models.EMAIL_OFF), reminder: str = Form(""),
+                  reminder_time: str = Form(""), webhook_channel: str = Form(""),
+                  db: Session = Depends(models.get_db)):
     ev = _ev(db, event_id, request)
     ev.title, ev.location, ev.description, ev.contact = title.strip(), location.strip(), description.strip(), contact.strip()
     old_status = ev.status
@@ -553,6 +604,11 @@ def save_settings(event_id: int, request: Request, title: str = Form(...), locat
     ev.pin = pin.strip()
     ev.signup_deadline = parse_dt(signup_deadline)
     ev.phone_retention_days = max(0, phone_retention_days)
+    if email_mode in models.EMAIL_MODES:
+        ev.email_mode = email_mode
+    ev.reminder = bool(reminder)
+    ev.reminder_time = parse_time(reminder_time) or models.DEFAULT_REMINDER_TIME
+    ev.webhook_channel = webhook_channel.strip()[:200]
     detail = "Einstellungen gespeichert"
     if ev.status != old_status:
         detail += f" (Status: {models.STATUS_LABELS[old_status]} → {models.STATUS_LABELS[ev.status]})"
@@ -580,7 +636,8 @@ def copy_event(event_id: int, request: Request, title: str = Form(...), first_da
     ev = models.Event(
         title=title.strip(), slug=slugify(title), location=src.location, description=src.description,
         status=models.DRAFT, name_display=src.name_display, phone_mode=src.phone_mode, pin=src.pin,
-        phone_retention_days=src.phone_retention_days, contact=src.contact,
+        phone_retention_days=src.phone_retention_days, contact=src.contact, email_mode=src.email_mode,
+        reminder=src.reminder, reminder_time=src.reminder_time, webhook_channel=src.webhook_channel,
         signup_deadline=(src.signup_deadline + delta) if src.signup_deadline else None)
     for a in src.areas:
         na = models.Area(name=a.name, note=a.note, sort=a.sort, ask_item=a.ask_item, item_label=a.item_label,
@@ -623,9 +680,9 @@ def anonymize_event(event_id: int, request: Request, confirm: str = Form(""), db
     n = 0
     for s in ev.shifts:
         for su in s.signups:
-            if su.phone or su.comment or su.token:
+            if su.phone or su.email or su.comment or su.token:
                 n += 1
-            su.phone, su.comment, su.token = None, "", ""
+            su.phone, su.email, su.comment, su.token = None, None, "", ""
     for lg in ev.logs:
         lg.ip = ""
     _log(db, request, ev, f"Daten anonymisiert ({n} Einträge, IPs im Protokoll gelöscht)", ip=False)
@@ -758,31 +815,71 @@ def delete_shift(shift_id: int, request: Request, db: Session = Depends(models.g
     return _back(ev_id, f"a{area_id}")
 
 
+MUTE_KEY = "mute_events"
+
+
+def _notify_on(request: Request, ev: models.Event) -> bool:
+    """Änderungen der Orga an die Webhooks melden? Nur bei öffentlichen Events (nicht im Entwurf/Archiv)
+    und solange die Orga es für dieses Event nicht in ihrer Sitzung abgeschaltet hat."""
+    return ev.status in (models.OPEN, models.CLOSED) and ev.id not in request.session.get(MUTE_KEY, [])
+
+
+def _notify(request: Request, bg: BackgroundTasks, ev: models.Event, payload: dict) -> None:
+    if _notify_on(request, ev):
+        bg.add_task(webhooks.dispatch, ev.id, payload)
+
+
+@router.post("/e/{event_id}/notify", dependencies=[AdminDep])
+def toggle_notify(event_id: int, request: Request, on: str = Form(""), db: Session = Depends(models.get_db)):
+    ev = _ev(db, event_id, request)
+    muted = set(request.session.get(MUTE_KEY, []))
+    if on:
+        muted.discard(ev.id)
+    else:
+        muted.add(ev.id)
+    request.session[MUTE_KEY] = sorted(muted)
+    return _redirect_msg(f"/admin/e/{ev.id}", "Änderungen der Orga werden an die Webhooks gemeldet." if on
+                         else "Änderungen der Orga werden für dieses Event nicht gemeldet (gilt für deine Sitzung).")
+
+
 @router.post("/s/{shift_id}/signup", dependencies=[AdminDep])
-def admin_signup(shift_id: int, request: Request, name: str = Form(...), phone: str = Form(""),
-                 item: str = Form(""), db: Session = Depends(models.get_db)):
+def admin_signup(shift_id: int, request: Request, bg: BackgroundTasks, name: str = Form(...), phone: str = Form(""),
+                 email: str = Form(""), item: str = Form(""), db: Session = Depends(models.get_db)):
     s = _get(db, models.Shift, shift_id, request)
     name = " ".join(name.split())[:120]
-    s.signups.append(models.Signup(name=name, phone=phone.strip() or None, item=item.strip(), by_admin=True))
+    email = email.strip()[:200]
+    if email and not util.EMAIL_RE.match(email):
+        raise HTTPException(400, "Die E-Mail-Adresse sieht nicht richtig aus.")
+    phone = util.norm_phone(phone[:60])
+    if phone is None:
+        raise HTTPException(400, util.PHONE_ERROR)
+    s.signups.append(models.Signup(name=name, phone=phone or None, email=email or None,
+                                   item=item.strip(), by_admin=True))
     _log(db, request, s.area.event,
          f"{name} eingetragen → {s.area.name}, {util.fmt_day(s.date, True)} {s.time_text} {s.label}".strip())
     db.commit()
+    db.refresh(s)
+    _notify(request, bg, s.area.event, util.webhook_payload("eingetragen", s.area.event, s, name, item.strip(), True))
     return _back(s.area.event_id, f"a{s.area_id}")
 
 
 @router.post("/u/{signup_id}/delete", dependencies=[AdminDep])
-def admin_unsign(signup_id: int, request: Request, db: Session = Depends(models.get_db)):
+def admin_unsign(signup_id: int, request: Request, bg: BackgroundTasks, db: Session = Depends(models.get_db)):
     su = _get(db, models.Signup, signup_id, request)
     s = su.shift
+    name, item = su.name, su.item
     _log(db, request, s.area.event,
          f"{su.name} ausgetragen ← {s.area.name}, {util.fmt_day(s.date, True)} {s.time_text} {s.label}".strip())
     db.delete(su)
     db.commit()
+    db.refresh(s)
+    _notify(request, bg, s.area.event, util.webhook_payload("ausgetragen", s.area.event, s, name, item, True))
     return _back(s.area.event_id, f"a{s.area_id}")
 
 
 @router.post("/u/{signup_id}/move", dependencies=[AdminDep])
-def admin_move(signup_id: int, request: Request, target: int = Form(...), db: Session = Depends(models.get_db)):
+def admin_move(signup_id: int, request: Request, bg: BackgroundTasks, target: int = Form(...),
+               db: Session = Depends(models.get_db)):
     su = _get(db, models.Signup, signup_id, request)
     t = db.get(models.Shift, target)
     if not t or t.area.event_id != su.shift.area.event_id:
@@ -793,6 +890,12 @@ def admin_move(signup_id: int, request: Request, target: int = Form(...), db: Se
          f"{su.name} umgetragen: {old.area.name} {util.fmt_day(old.date, True)} {old.time_text} → "
          f"{t.area.name} {util.fmt_day(t.date, True)} {t.time_text}")
     db.commit()
+    db.refresh(old)
+    db.refresh(t)
+    if old.id != t.id:
+        payload = util.webhook_payload("umgetragen", t.area.event, t, su.name, su.item, True)
+        payload["from"] = util.shift_info(old)
+        _notify(request, bg, t.area.event, payload)
     return _back(t.area.event_id, f"a{t.area_id}")
 
 
@@ -810,6 +913,7 @@ def _rows(ev: models.Event, with_phone: bool = True):
                         "Zeit": s.time_text, "Bezeichnung": s.label, "Plätze": s.slots,
                         "Belegt": len(s.signups), "Name": su.name if su else "",
                         "Handy": (su.phone or "") if (su and with_phone) else "",
+                        "E-Mail": (su.email or "") if (su and with_phone) else "",
                         "Mitbringen": su.item if su else "",
                         "Eingetragen am": su.created_at.strftime("%d.%m.%Y %H:%M") if su else "",
                     }
@@ -878,7 +982,7 @@ def export_xlsx(event_id: int, request: Request, db: Session = Depends(models.ge
     for r in rows:
         ws.append(list(r.values()))
     widths = {"Tag": 10, "Datum": 11, "Bereich": 24, "Zeit": 13, "Bezeichnung": 20, "Plätze": 7, "Belegt": 7,
-              "Name": 24, "Handy": 16, "Mitbringen": 26, "Eingetragen am": 16}
+              "Name": 24, "Handy": 16, "E-Mail": 26, "Mitbringen": 26, "Eingetragen am": 16}
     for i, h in enumerate(head, start=1):
         ws.column_dimensions[ws.cell(1, i).column_letter].width = widths.get(h, 14)
     ws.freeze_panes = "A2"

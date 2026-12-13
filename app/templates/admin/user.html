@@ -17,7 +17,7 @@
   </div>
 {% endif %}
 
-<form method="post" action="/admin/users/{{ u.id }}" class="panel">
+<form method="post" action="/admin/users/{{ u.id }}" class="panel">{{ csrf_input() }}
   <div class="grid2">
     <label>E-Mail<input value="{{ u.email }}" disabled></label>
     <label>Name<input name="name" value="{{ u.name }}"></label>
@@ -42,13 +42,13 @@
 </form>
 
 <div class="grid2">
-  <form method="post" action="/admin/users/{{ u.id }}/invite" class="panel">
+  <form method="post" action="/admin/users/{{ u.id }}/invite" class="panel">{{ csrf_input() }}
     <strong>✉️ {{ 'Link zum Passwort-Zurücksetzen' if u.password_hash else 'Einladung erneut' }} schicken</strong>
     <p class="small muted">Schickt einen neuen Link an {{ u.email }} und zeigt ihn hier an.</p>
     <button class="btn">Link schicken</button>
   </form>
   {% if not is_self %}
-  <form method="post" action="/admin/users/{{ u.id }}/delete" class="panel" onsubmit="return confirm('{{ u.label }} löschen?')">
+  <form method="post" action="/admin/users/{{ u.id }}/delete" class="panel" onsubmit="return confirm('{{ u.label }} löschen?')">{{ csrf_input() }}
     <strong>🗑 Zugang löschen</strong>
     <p class="small muted">Einträge im Protokoll bleiben. Zum vorübergehenden Sperren lieber „Zugang aktiv“ abhaken.</p>
     <button class="btn danger">Löschen</button>

@@ -4,7 +4,7 @@
 {% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
 {% if not actor.is_admin and not groups.values()|sum(start=[]) %}<p class="panel">Dir ist noch kein Event zugewiesen. Leg selbst eins an oder frag einen Admin.</p>{% endif %}
 <div class="panel">
-  <form method="post" action="/admin/events" class="row">
+  <form method="post" action="/admin/events" class="row">{{ csrf_input() }}
     <input name="title" required placeholder="Neues Event, z. B. Dartturnier 2027" style="flex:1;min-width:240px">
     <button class="btn primary">+ Event anlegen</button>
   </form>

@@ -12,6 +12,19 @@
     <a class="btn small" href="/e/{{ ev.slug }}" target="_blank">Öffnen</a>
   </div>
   {% if ev.pin %}<p class="small">Code für die Helfer: <strong>{{ ev.pin }}</strong></p>{% endif %}
+  {% if has_hooks %}
+  <form method="post" action="/admin/e/{{ ev.id }}/notify" class="row small" style="margin:.4rem 0">{{ csrf_input() }}
+    {% if notify_muted %}
+      <span>🔕 Änderungen der Orga (ein-/aus-/umtragen) werden <strong>nicht</strong> an die Webhooks gemeldet.</span>
+      <input type="hidden" name="on" value="1"><button class="btn small">einschalten</button>
+    {% elif notify_on %}
+      <span>📣 Änderungen der Orga (ein-/aus-/umtragen) werden an die Webhooks gemeldet, z. B. in die WhatsApp-Gruppe.</span>
+      <button class="btn small" title="z. B. beim Aufräumen, gilt für deine Sitzung">stumm schalten</button>
+    {% else %}
+      <span class="muted">📣 Änderungen der Orga werden erst gemeldet, wenn das Event offen oder geschlossen ist.</span>
+    {% endif %}
+  </form>
+  {% endif %}
   <p class="small muted">Orga-Zugang: {% for u in ev.orgas %}{{ u.label }}{% if not loop.last %}, {% endif %}{% else %}nur Admins{% endfor %}{% if actor.is_admin %} · <a href="/admin/users">zuweisen</a>{% endif %}</p>
   <div class="row" style="margin-top:.6rem">
     <a class="btn small" href="/admin/e/{{ ev.id }}/overview">▦ Übersicht</a>
@@ -21,7 +34,7 @@
     <a class="btn small" href="/admin/e/{{ ev.id }}/export.xlsx">⬇ Excel</a>
     <a class="btn small" href="/admin/e/{{ ev.id }}/export.csv">⬇ CSV</a>
     <a class="btn small" href="/admin/e/{{ ev.id }}/log">📜 Protokoll</a>
-    <form method="post" action="/admin/e/{{ ev.id }}/newlink" class="inline" onsubmit="return confirm('Neuen Link erzeugen? Der alte Link funktioniert dann nicht mehr.')">
+    <form method="post" action="/admin/e/{{ ev.id }}/newlink" class="inline" onsubmit="return confirm('Neuen Link erzeugen? Der alte Link funktioniert dann nicht mehr.')">{{ csrf_input() }}
       <button class="btn small">🔁 Neuer Link</button>
     </form>
   </div>
@@ -29,7 +42,7 @@
 
 <details class="panel" {% if not ev.areas %}open{% endif %}>
   <summary><strong>⚙️ Einstellungen</strong></summary>
-  <form method="post" action="/admin/e/{{ ev.id }}/settings" style="margin-top:.8rem">
+  <form method="post" action="/admin/e/{{ ev.id }}/settings" style="margin-top:.8rem">{{ csrf_input() }}
     <div class="grid2">
       <label>Titel<input name="title" value="{{ ev.title }}" required></label>
       <label>Ort<input name="location" value="{{ ev.location }}"></label>
@@ -42,12 +55,33 @@
       <label>Handynummer
         <select name="phone_mode">{% for k, v in models.PHONE_MODES.items() %}<option value="{{ k }}" {% if k == ev.phone_mode %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
       </label>
-      <label>Handynr. löschen nach (Tage nach Event, 0 = nie)<input type="number" min="0" name="phone_retention_days" value="{{ ev.phone_retention_days }}"></label>
+      <label>E-Mail-Adresse
+        <select name="email_mode">{% for k, v in models.EMAIL_MODES.items() %}<option value="{{ k }}" {% if k == ev.email_mode %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>Handy/E-Mail löschen nach (Tage nach Event, 0 = nie)<input type="number" min="0" name="phone_retention_days" value="{{ ev.phone_retention_days }}"></label>
       <label>Eintragen möglich bis<input type="datetime-local" name="signup_deadline" value="{{ ev.signup_deadline.strftime('%Y-%m-%dT%H:%M') if ev.signup_deadline else '' }}"></label>
       <label>Code / PIN (leer = kein Code)<input name="pin" value="{{ ev.pin }}" autocomplete="off"></label>
-      <label>Kontakt für Fragen<input name="contact" value="{{ ev.contact }}" placeholder="z. B. Didi, 0171 …"></label>
+      <label>Kontakt für Fragen<input name="contact" value="{{ ev.contact }}" placeholder="z. B. Max, 0171 …"></label>
+      <label>Webhook-Kanal (optional) <span class="muted small" title="Geht bei jedem Webhook dieses Events als „channel“ mit, z. B. damit n8n in die passende WhatsApp-Gruppe schickt.">ⓘ</span>
+        <input name="webhook_channel" value="{{ ev.webhook_channel }}" maxlength="200" placeholder="z. B. WhatsApp-Gruppe 1203630…@g.us" autocomplete="off"></label>
     </div>
+    <fieldset class="panel" style="margin-top:.7rem">
+      <legend><strong>🔔 Erinnerung am Vortag</strong></legend>
+      <div class="row">
+        <label class="row" style="font-weight:normal"><input type="checkbox" name="reminder" value="1" {% if ev.reminder %}checked{% endif %} style="width:auto"> einschalten</label>
+        <label class="row" style="font-weight:normal">um <input type="time" name="reminder_time" value="{{ ev.reminder_time.strftime('%H:%M') if ev.reminder_time else '18:00' }}" style="width:auto"> Uhr am Tag vor der Schicht</label>
+      </div>
+      <p class="small muted">Geht an alle, die sich vor diesem Zeitpunkt eingetragen haben (Schichten ohne Datum nicht):</p>
+      <ul class="small">
+        <li>per <strong>Mail</strong>, wenn der Helfer eine Adresse angegeben hat (E-Mail-Adresse oben auf „optional“) –
+          {% if reminder_info.mail %}Mailversand ist eingerichtet ✅{% else %}<strong>Mailversand ist noch nicht eingerichtet</strong>, das E-Mail-Feld wird Helfern deshalb nicht angezeigt{% if actor.is_admin %} (<a href="/admin/settings">Einstellungen</a>){% endif %}{% endif %}</li>
+        <li>per <strong>Webhook mit Handynummer</strong> (z. B. n8n → WhatsApp/SMS) –
+          {% if reminder_info.hooks %}{% for h in reminder_info.hooks %}{{ h.name or h.url }}{% if not loop.last %}, {% endif %}{% endfor %} ✅{% else %}kein Webhook mit „Erinnerungen“ für dieses Event{% if actor.is_admin %} (<a href="/admin/webhooks">Webhooks</a>){% endif %}{% endif %}</li>
+      </ul>
+      {% if reminder_info.sent %}<p class="small">Bisher erinnert: {{ reminder_info.sent }} Einträge (siehe Protokoll).</p>{% endif %}
+    </fieldset>
     <label style="margin-top:.7rem">Beschreibung (wird oben auf der Seite angezeigt)<textarea name="description">{{ ev.description }}</textarea></label>
+    <p class="small muted"><b>Webhook-Kanal:</b> geht bei jedem Webhook dieses Events als <code>channel</code> mit (Ein-/Austragen, Erinnerung) – so schickt z. B. n8n die Meldungen in die passende WhatsApp-Gruppe, ohne dass dort pro Event etwas eingestellt werden muss.</p>
     <p class="small muted">Status: <b>Entwurf</b> = nur Admins sehen es · <b>Offen</b> = Eintragen möglich · <b>Geschlossen</b> = nur Ansicht · <b>Archiv</b> = Link aus, nur im Admin.</p>
     <button class="btn primary">Speichern</button>
   </form>
@@ -58,7 +92,7 @@
   <div class="panel" id="a{{ area.id }}">
     <details>
       <summary><strong>{{ area.name }}</strong> <span class="muted small">({{ area.shifts|length }} Schichten{% if area.ask_item %}, fragt „{{ area.item_label }}“{% endif %}) – bearbeiten</span></summary>
-      <form method="post" action="/admin/a/{{ area.id }}" class="grid2" style="margin-top:.6rem">
+      <form method="post" action="/admin/a/{{ area.id }}" class="grid2" style="margin-top:.6rem">{{ csrf_input() }}
         <label>Name<input name="name" value="{{ area.name }}" required></label>
         <label>Reihenfolge<input type="number" name="sort" value="{{ area.sort }}"></label>
         <label>Hinweis<input name="note" value="{{ area.note }}"></label>
@@ -67,13 +101,13 @@
         <label><span><input type="checkbox" name="count_hours" value="1" {% if area.count_hours %}checked{% endif %} style="width:auto"> Stunden in Statistik zählen</span></label>
         <div class="row"><button class="btn primary small">Bereich speichern</button></div>
       </form>
-      <form method="post" action="/admin/a/{{ area.id }}/delete" onsubmit="return confirm('Bereich löschen?')" style="margin-top:.4rem">
+      <form method="post" action="/admin/a/{{ area.id }}/delete" onsubmit="return confirm('Bereich löschen?')" style="margin-top:.4rem">{{ csrf_input() }}
         <button class="btn danger small">Bereich löschen</button>
       </form>
     </details>
 
     {% for s in area.shifts %}
-      <form method="post" action="/admin/s/{{ s.id }}" class="shiftform" id="sh{{ s.id }}">
+      <form method="post" action="/admin/s/{{ s.id }}" class="shiftform" id="sh{{ s.id }}">{{ csrf_input() }}
         <label>Datum<input type="date" name="date" value="{{ s.date.isoformat() if s.date else '' }}"></label>
         <label>Von<input type="time" name="start" value="{{ s.start.strftime('%H:%M') if s.start else '' }}"></label>
         <label>Bis<input type="time" name="end" value="{{ s.end.strftime('%H:%M') if s.end else '' }}"></label>
@@ -86,10 +120,10 @@
         <li class="muted">{{ s.signups|length }}/{{ s.slots }} belegt</li>
         {% for su in s.signups %}
           <li>
-            <strong>{{ su.name }}</strong>{% if su.phone %} · {{ su.phone }}{% endif %}{% if su.item %} · {{ su.item }}{% endif %}
+            <strong>{{ su.name }}</strong>{% if su.phone %} · {{ su.phone }}{% endif %}{% if su.email %} · {{ su.email }}{% endif %}{% if su.reminded_at %} <span title="erinnert {{ su.reminded_at|dt }}">🔔</span>{% endif %}{% if su.item %} · {{ su.item }}{% endif %}
             <span class="muted small">({{ 'Admin' if su.by_admin else 'selbst' }}, {{ su.created_at|dt }})</span>
-            <form method="post" action="/admin/u/{{ su.id }}/delete" class="inline" onsubmit="return confirm('{{ su.name }} austragen?')"><button class="btn small">✕</button></form>
-            <form method="post" action="/admin/u/{{ su.id }}/move" class="inline">
+            <form method="post" action="/admin/u/{{ su.id }}/delete" class="inline" onsubmit="return confirm('{{ su.name }} austragen?')">{{ csrf_input() }}<button class="btn small">✕</button></form>
+            <form method="post" action="/admin/u/{{ su.id }}/move" class="inline">{{ csrf_input() }}
               <select name="target" style="width:auto;padding:.2rem" onchange="this.form.submit()">
                 <option value="">umtragen nach …</option>
                 {% for sid, txt in all_shifts if sid != s.id %}<option value="{{ sid }}">{{ txt }}</option>{% endfor %}
@@ -98,9 +132,10 @@
           </li>
         {% endfor %}
         <li>
-          <form method="post" action="/admin/s/{{ s.id }}/signup" class="row">
+          <form method="post" action="/admin/s/{{ s.id }}/signup" class="row">{{ csrf_input() }}
             <input name="name" required placeholder="Name eintragen" style="width:14rem">
             <input name="phone" placeholder="Handy" style="width:9rem">
+            {% if ev.email_mode != models.EMAIL_OFF %}<input name="email" type="email" placeholder="E-Mail" style="width:12rem">{% endif %}
             {% if area.ask_item %}<input name="item" placeholder="{{ area.item_label }}" style="width:12rem">{% endif %}
             <button class="btn small">+ eintragen</button>
           </form>
@@ -108,7 +143,7 @@
       </ul>
     {% endfor %}
 
-    <form method="post" action="/admin/a/{{ area.id }}/shifts" class="shiftform" style="border-top:1px solid var(--line);padding-top:.5rem">
+    <form method="post" action="/admin/a/{{ area.id }}/shifts" class="shiftform" style="border-top:1px solid var(--line);padding-top:.5rem">{{ csrf_input() }}
       <label>Datum<input type="date" name="date" value="{{ area.shifts[-1].date.isoformat() if area.shifts and area.shifts[-1].date else (ev.last_date.isoformat() if ev.last_date else '') }}"></label>
       <label>Von<input type="time" name="start"></label>
       <label>Bis<input type="time" name="end"></label>
@@ -119,7 +154,7 @@
     </form>
     <details class="bulk">
       <summary class="small">⏱ Mehrere Schichten auf einmal …</summary>
-      <form method="post" action="/admin/a/{{ area.id }}/shifts/bulk" class="bulkform">
+      <form method="post" action="/admin/a/{{ area.id }}/shifts/bulk" class="bulkform">{{ csrf_input() }}
         <label>Datum<input type="date" name="date" value="{{ area.shifts[-1].date.isoformat() if area.shifts and area.shifts[-1].date else (ev.first_date.isoformat() if ev.first_date else '') }}"></label>
         <label>bis Tag (optional)<input type="date" name="date_to"></label>
         <label>Von<input type="time" name="start" required></label>
@@ -135,7 +170,7 @@
 {% endfor %}
 
 <div class="panel">
-  <form method="post" action="/admin/e/{{ ev.id }}/areas" class="row">
+  <form method="post" action="/admin/e/{{ ev.id }}/areas" class="row">{{ csrf_input() }}
     <input name="name" required placeholder="Neuer Bereich, z. B. Küche & Verkauf" style="flex:1;min-width:240px">
     <button class="btn primary">+ Bereich</button>
   </form>
@@ -143,18 +178,18 @@
 
 <h2>Weiteres</h2>
 <div class="grid2">
-  <form method="post" action="/admin/e/{{ ev.id }}/copy" class="panel">
+  <form method="post" action="/admin/e/{{ ev.id }}/copy" class="panel">{{ csrf_input() }}
     <strong>📄 Als Vorlage kopieren</strong>
     <p class="small muted">Übernimmt Bereiche, Schichten und Einstellungen – ohne Namen. Termine werden passend verschoben.</p>
     <label>Neuer Titel<input name="title" required value="{{ ev.title }} (Kopie)"></label>
     <label>Erster Tag des neuen Events<input type="date" name="first_date"></label>
     <button class="btn primary" style="margin-top:.5rem">Kopie anlegen</button>
   </form>
-  <form method="post" action="/admin/e/{{ ev.id }}/anonymize" class="panel">
+  <form method="post" action="/admin/e/{{ ev.id }}/anonymize" class="panel">{{ csrf_input() }}
     <strong>🕶 Daten anonymisieren</strong>
-    <p class="small muted">Löscht Handynummern, Kommentare, Browser-Kennungen (Austragen nicht mehr möglich) und die IP-Adressen im Protokoll. Namen und Mitbringsel bleiben für die Statistik. Nicht umkehrbar.</p>
-    {% set left = personal.phones + personal.tokens + personal.comments + personal.ips %}
-    <p class="small">{% if left %}Noch gespeichert: {{ personal.phones }} Handynr. · {{ personal.tokens }} Browser-Kennungen · {{ personal.comments }} Kommentare · {{ personal.ips }} IP-Adressen{% else %}✅ Keine Daten außer Namen mehr gespeichert.{% endif %}</p>
+    <p class="small muted">Löscht Handynummern, E-Mail-Adressen, Kommentare, Browser-Kennungen (Austragen nicht mehr möglich) und die IP-Adressen im Protokoll. Namen und Mitbringsel bleiben für die Statistik. Nicht umkehrbar.</p>
+    {% set left = personal.phones + personal.emails + personal.tokens + personal.comments + personal.ips %}
+    <p class="small">{% if left %}Noch gespeichert: {{ personal.phones }} Handynr. · {{ personal.emails }} E-Mails · {{ personal.tokens }} Browser-Kennungen · {{ personal.comments }} Kommentare · {{ personal.ips }} IP-Adressen{% else %}✅ Keine Daten außer Namen mehr gespeichert.{% endif %}</p>
     {% if ev.status == models.ARCHIVED %}
       {% if left %}
         <label class="row" style="font-weight:normal"><input type="checkbox" name="confirm" value="1" required style="width:auto"> Ja, endgültig anonymisieren</label>
@@ -165,7 +200,7 @@
     {% endif %}
   </form>
   {% if actor.is_admin %}
-  <form method="post" action="/admin/e/{{ ev.id }}/delete" class="panel">
+  <form method="post" action="/admin/e/{{ ev.id }}/delete" class="panel">{{ csrf_input() }}
     <strong>🗑 Event löschen</strong>
     <p class="small muted">Löscht alles endgültig. Für alte Events lieber Status „Archiv“ nehmen.</p>
     <label>Zum Bestätigen Titel eintippen<input name="confirm" autocomplete="off"></label>

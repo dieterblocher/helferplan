@@ -10,9 +10,11 @@
         <div class="ov-area">{{ area.name }}</div>
         <div class="ov-chips">
           {% for s in shifts %}
-            <a class="chip {{ shift_state(s) }}" href="{{ link(s) }}" title="{{ area.name }} {{ s.time_text }} {{ s.label }}">
-              <span class="chip-t">{{ s.time_text or s.label or 'Plätze' }}</span>
-              <span class="chip-n">{{ s.signups|length }}/{{ s.slots }}</span>
+            {% set st = shift_state(s) %}
+            <a class="chip {{ st }}" href="{{ link(s) }}" title="{{ area.name }} {{ s.time_text }} {{ s.label }} – {{ s.signups|length }}/{{ s.slots }} belegt">
+              <span class="chip-t">{{ s.time_text or s.label or 'ganzer Tag' }}</span>
+              <span class="chip-n">{% if st == 'full' %}✓ voll{% else %}noch {{ s.free }} frei{% endif %}</span>
+              {% if s.time_text and s.label %}<span class="chip-l">{{ s.label }}</span>{% endif %}
             </a>
           {% endfor %}
         </div>

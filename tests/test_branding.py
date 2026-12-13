@@ -63,3 +63,27 @@ def test_logo_entfernen_und_nur_admin(client, make_user):
     u = make_user()
     login(client, u.email, PW)
     assert client.post("/admin/settings/branding", data={"name": "Gehackt"}).status_code == 403
+
+
+def test_anleitung_hochladen_und_herunterladen(client, make_user, make_event):
+    from app import branding
+    from .conftest import PW, login, notfall
+    pdf = b"%PDF-1.4\n% Testanleitung\n%%EOF\n"
+    notfall(client)
+    r = client.post("/admin/settings/guide", files={"guide": ("x.pdf", b"kein pdf", "application/pdf")})
+    assert r.status_code == 400 and "als PDF" in r.text
+    r = client.post("/admin/settings/guide", files={"guide": ("anleitung.pdf", pdf, "application/pdf")})
+    assert "Anleitung hochgeladen" in r.text and "📘 Anleitung" in r.text
+    try:
+        orga = client.__class__(client.app)
+        login(orga, make_user(events=[make_event()]).email, PW)
+        assert "📘 Anleitung" in orga.get("/admin").text
+        r = orga.get("/admin/anleitung")
+        assert r.status_code == 200 and r.content == pdf and r.headers["content-type"] == "application/pdf"
+        assert "inline" in r.headers["content-disposition"]
+        assert orga.post("/admin/settings/guide", data={"remove_guide": "1"}).status_code == 403   # nur Admin
+        assert client.__class__(client.app).get("/admin/anleitung", follow_redirects=False).status_code == 303  # ohne Login
+    finally:
+        r = client.post("/admin/settings/guide", data={"remove_guide": "1"}, files={"guide": ("", b"", "application/octet-stream")})
+    assert "Anleitung entfernt" in r.text and branding.guide_file() is None
+    assert client.get("/admin/anleitung").status_code == 404

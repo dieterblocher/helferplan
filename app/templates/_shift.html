@@ -41,7 +41,8 @@
     {% endif %}
   {% endif %}
 
-  {% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
+  {% if msg %}<p class="alert ok">{{ msg }}{% if cal %}
+    <a class="cal" href="/e/{{ ev.slug }}/meine.ics">📅 In den Kalender übernehmen</a>{% endif %}</p>{% endif %}
   {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
 
   {% if can_signup and state != 'full' %}
@@ -50,10 +51,21 @@
       <form class="signup" method="post" action="/e/{{ ev.slug }}/s/{{ shift.id }}"
             hx-post="/e/{{ ev.slug }}/s/{{ shift.id }}" hx-target="#s{{ shift.id }}" hx-swap="outerHTML"
             hx-disabled-elt="find button">
-        <label>Name<input name="name" required minlength="2" maxlength="120" value="{{ name_default }}" autocomplete="name" placeholder="Vor- und Nachname"></label>
+        {% set vn, nn = split_name(name_default) %}
+        <div class="namerow">
+          <label>Vorname<input name="vorname" required maxlength="60" value="{{ vn }}" autocomplete="given-name"></label>
+          <label>Nachname<input name="nachname" required maxlength="60" value="{{ nn }}" autocomplete="family-name"></label>
+        </div>
+        {% if ev.name_display == models.NAME_SHORT %}<p class="hint muted small">Öffentlich steht nur der Vorname und der erste Buchstabe des Nachnamens (Max M.).</p>
+        {% elif ev.name_display == models.NAME_MASKED %}<p class="hint muted small">Öffentlich erscheint dein Name nur gekürzt (Ma*** Mu***).</p>
+        {% elif ev.name_display == models.NAME_COUNT %}<p class="hint muted small">Öffentlich erscheinen keine Namen.</p>{% endif %}
         {% if ev.phone_mode != models.PHONE_OFF %}
           <label>Handy {% if ev.phone_mode == models.PHONE_OPTIONAL %}<span class="muted">(optional, nur für die Orga)</span>{% else %}<span class="muted">(nur für die Orga)</span>{% endif %}
-            <input name="phone" type="tel" maxlength="60" autocomplete="tel" {% if ev.phone_mode == models.PHONE_REQUIRED %}required{% endif %}></label>
+            <input name="phone" type="tel" maxlength="60" autocomplete="tel" placeholder="0171 1234567" {% if ev.phone_mode == models.PHONE_REQUIRED %}required{% endif %}></label>
+        {% endif %}
+        {% if ask_email %}
+          <label>E-Mail <span class="muted">(optional, für eine Erinnerung am Vortag)</span>
+            <input name="email" type="email" maxlength="200" autocomplete="email"></label>
         {% endif %}
         {% if shift.area.ask_item %}
           <label>{{ shift.area.item_label }}<input name="item" required maxlength="200"></label>
@@ -63,4 +75,6 @@
       </form>
     </details>
   {% endif %}
+  {# nur sichtbar, wenn man aus der Übersicht hierher gesprungen ist (…?ansicht=liste#s<id>) #}
+  <a class="btn back-ov" href="/e/{{ ev.slug }}#tag-{{ day_key(shift.date) }}">← Übersicht</a>
 </article>

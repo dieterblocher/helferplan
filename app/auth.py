@@ -16,7 +16,7 @@ import hmac
 import secrets
 from dataclasses import dataclass, field
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy.orm import Session
 
@@ -139,3 +139,33 @@ def current_actor(request: Request, db: Session) -> Actor | None:
         request.session.clear()
         return None
     return Actor(user=user, event_ids={e.id for e in user.events})
+
+
+# ---------------------------------------------------------------- CSRF (Admin-Formulare)
+CSRF_KEY = "csrf"
+CSRF_FIELD = "csrf"
+CSRF_HEADER = "X-CSRF-Token"
+
+
+def csrf_token(request: Request) -> str:
+    """Zufälliges Token pro Sitzung, wird beim ersten Formular angelegt.
+    Nach dem Login (session.clear) gibt es ein neues."""
+    tok = request.session.get(CSRF_KEY)
+    if not tok:
+        tok = request.session[CSRF_KEY] = secrets.token_urlsafe(32)
+    return tok
+
+
+async def csrf_protect(request: Request) -> None:
+    """Router-Abhängigkeit für /admin: jeder POST braucht das Token aus der eigenen Sitzung –
+    im Formularfeld „csrf“ oder im Header X-CSRF-Token. Fremde Seiten kennen es nicht."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    sent = request.headers.get(CSRF_HEADER, "")
+    if not sent:
+        form = await request.form()  # wird zwischengespeichert, die Route liest dasselbe Formular
+        sent = str(form.get(CSRF_FIELD, ""))
+    expected = request.session.get(CSRF_KEY, "")
+    if not (expected and sent and secrets.compare_digest(sent, expected)):
+        raise HTTPException(403, "Das Formular ist abgelaufen oder kam nicht von dieser Seite. "
+                                 "Bitte die Seite neu laden und nochmal versuchen.")

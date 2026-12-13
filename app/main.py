@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import admin, backup, branding, config, models, public, util
+from . import admin, backup, reminders, branding, config, models, public, util
 from .version import GIT_COMMIT, VERSION
 
 logging.basicConfig(level=logging.INFO)
@@ -37,6 +37,17 @@ async def _backup_loop():
         await asyncio.sleep(600)
 
 
+async def _reminder_loop():
+    """Prüft alle 10 Minuten auf fällige Erinnerungen (Vortag, Uhrzeit pro Event)."""
+    await asyncio.sleep(30)
+    while True:
+        try:
+            await asyncio.to_thread(reminders.run)
+        except Exception:  # noqa: BLE001
+            logging.exception("Erinnerungen fehlgeschlagen")
+        await asyncio.sleep(600)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
     Path(config.DATA_DIR).mkdir(parents=True, exist_ok=True)
@@ -46,7 +57,8 @@ async def lifespan(_app: FastAPI):
         logging.info("ADMIN_PASSWORD ist nicht gesetzt – Notfall-Zugang ist aus.")
     if not util.mail_configured():
         logging.warning("Kein SMTP eingerichtet (Admin → Einstellungen oder SMTP_*) – Links landen nur im Log.")
-    tasks = [asyncio.create_task(_cleanup_loop()), asyncio.create_task(_backup_loop())]
+    tasks = [asyncio.create_task(_cleanup_loop()), asyncio.create_task(_backup_loop()),
+             asyncio.create_task(_reminder_loop())]
     yield
     for task in tasks:
         task.cancel()

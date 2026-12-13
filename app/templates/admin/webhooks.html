@@ -3,9 +3,9 @@
 {% block content %}
 <h1>Webhooks</h1>
 {% if msg %}<p class="alert ok">{{ msg }}</p>{% endif %}
-<p class="small muted">Bei jedem Ein- und Austragen geht ein JSON per POST an alle passenden Webhooks, z. B. an n8n für eine Nachricht in die WhatsApp-Gruppe. Handynummern werden nie mitgeschickt.</p>
+<p class="small muted">Bei jedem Ein- und Austragen geht ein JSON per POST an alle passenden Webhooks, z. B. an n8n für eine Nachricht in die WhatsApp-Gruppe. Handynummern werden dabei nie mitgeschickt – nur bei der Erinnerung am Vortag an Webhooks, bei denen das ausdrücklich eingeschaltet ist.</p>
 
-<form method="post" action="/admin/webhooks" class="panel">
+<form method="post" action="/admin/webhooks" class="panel">{{ csrf_input() }}
   <strong>Neuer Webhook</strong>
   <div class="grid2" style="margin-top:.5rem">
     <label>Name<input name="name" placeholder="z. B. n8n WhatsApp-Bot"></label>

@@ -14,6 +14,7 @@ from . import config, models
 DEFAULT_COLOR = "#2563EB"
 DEFAULT_NAME = "Mein Verein"
 MAX_LOGO_BYTES = 2 * 1024 * 1024
+MAX_GUIDE_BYTES = 20 * 1024 * 1024
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 LOGO_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 
@@ -65,6 +66,31 @@ def remove_logo() -> None:
     invalidate()
 
 
+def guide_file() -> Path | None:
+    """Vom Admin hochgeladene Anleitung für die Orga (PDF), Download im Admin-Bereich."""
+    p = logo_dir() / "anleitung.pdf"
+    return p if p.is_file() else None
+
+
+def save_guide(data: bytes) -> str:
+    """Speichert die Anleitung. Gibt eine Fehlermeldung zurück oder ''."""
+    if len(data) > MAX_GUIDE_BYTES:
+        return "Die Anleitung ist zu groß (höchstens 20 MB)."
+    if not data.startswith(b"%PDF-"):
+        return "Bitte die Anleitung als PDF hochladen."
+    logo_dir().mkdir(parents=True, exist_ok=True)
+    tmp = logo_dir() / ".upload.pdf"
+    tmp.write_bytes(data)
+    os.replace(tmp, logo_dir() / "anleitung.pdf")
+    invalidate()
+    return ""
+
+
+def remove_guide() -> None:
+    (logo_dir() / "anleitung.pdf").unlink(missing_ok=True)
+    invalidate()
+
+
 def _mix(hex_color: str, other: tuple[int, int, int], amount: float) -> str:
     r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
     mixed = [round(c + (o - c) * amount) for c, o in zip((r, g, b), other)]
@@ -98,6 +124,7 @@ def get() -> dict:
             "logo_url": f"/branding/logo?v={int(logo.stat().st_mtime)}" if logo else "/static/default-logo.svg",
             "logo_type": LOGO_TYPES[logo.suffix[1:]] if logo else "image/svg+xml",
             "has_logo": bool(logo),
+            "has_guide": guide_file() is not None,
             "settings": st,
         }
     return _cache

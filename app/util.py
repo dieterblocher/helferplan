@@ -2,15 +2,20 @@ import datetime as dt
 import hashlib
 import hmac
 import logging
+import re
 import smtplib
 import ssl
 import time
 from collections import defaultdict, deque
 from email.message import EmailMessage
 
+import phonenumbers
+
 import httpx
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
+from markupsafe import Markup
 from sqlalchemy.orm import Session
 
 from . import config, models
@@ -32,6 +37,17 @@ def fmt_day(d: dt.date | None, short: bool = False) -> str:
 
 def day_key(d: dt.date | None) -> str:
     return d.isoformat() if d else "allgemein"
+
+
+def split_name(name: str) -> tuple[str, str]:
+    """Gemerkter Name → (Vorname, Nachname) fürs Formular. Neu gemerkt mit Tab dazwischen,
+    alte Cookies („Max Mustermann“) am ersten Leerzeichen getrennt."""
+    name = (name or "").strip()
+    if "\t" in name:
+        first, _, last = name.partition("\t")
+    else:
+        first, _, last = name.partition(" ")
+    return first.strip(), last.strip()
 
 
 def display_name(name: str, mode: str) -> str:
@@ -126,6 +142,29 @@ def smtp_config() -> dict:
     return cfg
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHONE_ERROR = "Die Handynummer sieht nicht richtig aus – bitte z. B. 0171 1234567 oder +49 171 1234567."
+
+
+def norm_phone(raw: str) -> str | None:
+    """Handynummer prüfen und einheitlich als +<Land><Nummer> (E.164) speichern, z. B. „0171 / 123 45-67“
+    → „+491711234567“. Leer bleibt leer, None = kann nicht stimmen. Geprüft wird mit phonenumbers
+    (Nummernpläne aller Länder, Python-Version von Googles libphonenumber); Nummern ohne „+“ gelten als
+    aus PHONE_COUNTRY. Festnetz wird angenommen (die Orga kann anrufen, nur WhatsApp klappt dann nicht)."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if re.search(r"[^\d\s+()/.\-]", s) or "+" in s[1:]:   # keine Buchstaben (sonst „x6“ = Durchwahl)
+        return None
+    try:
+        n = phonenumbers.parse(s, phonenumbers.region_code_for_country_code(int(config.PHONE_COUNTRY)))
+    except (phonenumbers.NumberParseException, ValueError):
+        return None
+    if not phonenumbers.is_valid_number(n):
+        return None
+    return phonenumbers.format_number(n, phonenumbers.PhoneNumberFormat.E164)
+
+
 def mail_configured() -> bool:
     cfg = smtp_config()
     return bool(cfg["host"] and cfg["from"])
@@ -161,33 +200,28 @@ def send_mail(to: str, subject: str, body: str) -> bool:
     except Exception as e:  # noqa: BLE001
         log.warning("Mail an %s fehlgeschlagen: %s", to, e)
         return False
-    msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = config.SMTP_FROM, to, subject
-    msg.set_content(body)
-    try:
-        ctx = ssl.create_default_context()
-        if config.SMTP_SECURITY == "ssl":
-            smtp = smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, context=ctx, timeout=15)
-        else:
-            smtp = smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=15)
-        with smtp:
-            if config.SMTP_SECURITY == "starttls":
-                smtp.starttls(context=ctx)
-            if config.SMTP_USER:
-                smtp.login(config.SMTP_USER, config.SMTP_PASSWORD)
-            smtp.send_message(msg)
-        return True
-    except Exception as e:  # noqa: BLE001
-        log.warning("Mail an %s fehlgeschlagen: %s", to, e)
-        return False
 
 
-def webhook_payload(action: str, event: models.Event, shift: models.Shift, name: str, item: str = "") -> dict:
+def shift_info(shift: models.Shift) -> dict:
+    return {
+        "area": shift.area.name,
+        "date": shift.date.isoformat() if shift.date else None,
+        "day": fmt_day(shift.date),
+        "time": shift.time_text,
+        "label": shift.label,
+        "taken": len(shift.signups),
+        "slots": shift.slots,
+    }
+
+
+def webhook_payload(action: str, event: models.Event, shift: models.Shift, name: str, item: str = "",
+                    by_admin: bool = False) -> dict:
     return {
         "action": action,
         "event_id": event.id,
         "event": event.title,
         "event_url": f"{config.BASE_URL}/e/{event.slug}",
+        "channel": event.webhook_channel,
         "area": shift.area.name,
         "date": shift.date.isoformat() if shift.date else None,
         "day": fmt_day(shift.date),
@@ -197,6 +231,7 @@ def webhook_payload(action: str, event: models.Event, shift: models.Shift, name:
         "item": item,
         "taken": len(shift.signups),
         "slots": shift.slots,
+        "by_admin": by_admin,
     }
 
 
@@ -210,7 +245,7 @@ def phone_reference_date(ev: models.Event) -> dt.date | None:
 
 
 def cleanup_phones(db: Session) -> int:
-    """Handynummern nach Ablauf der Frist löschen."""
+    """Handynummern und E-Mail-Adressen nach Ablauf der Frist löschen."""
     today = dt.date.today()
     n = 0
     for ev in db.query(models.Event).all():
@@ -220,18 +255,36 @@ def cleanup_phones(db: Session) -> int:
         if today > last + dt.timedelta(days=ev.phone_retention_days):
             for s in ev.shifts:
                 for su in s.signups:
-                    if su.phone:
-                        su.phone = None
+                    if su.phone or su.email:
+                        su.phone = su.email = None
                         n += 1
     if n:
         db.commit()
-        log.info("%d Handynummern gelöscht", n)
+        log.info("Handynummern/E-Mails von %d Einträgen gelöscht", n)
     return n
+
+
+def _static_version(name: str) -> str:
+    """Fingerabdruck einer statischen Datei – ändert sich mit dem Inhalt, damit Browser nach
+    einem Update nicht die alte Datei aus dem Cache nehmen (auch ohne neue Versionsnummer)."""
+    p = __import__("pathlib").Path(__file__).parent / "static" / name
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:10] if p.is_file() else VERSION
+
+
+STATIC_V = {"style.css": _static_version("style.css")}
+
+
+@pass_context
+def csrf_input(ctx) -> Markup:
+    """Verstecktes Feld mit dem CSRF-Token der Admin-Sitzung (für jedes POST-Formular im Admin)."""
+    from .auth import CSRF_FIELD, csrf_token
+    return Markup(f'<input type="hidden" name="{CSRF_FIELD}" value="{csrf_token(ctx["request"])}">')
 
 
 templates = Jinja2Templates(directory=str(__import__("pathlib").Path(__file__).parent / "templates"))
 templates.env.globals.update(
     fmt_day=fmt_day, day_key=day_key, display_name=display_name, overview_days=overview_days, version=VERSION, brand=lambda: __import__('app.branding', fromlist=['get']).get(), git_commit=GIT_COMMIT,
-    shift_state=shift_state, config=config, models=models,
+    shift_state=shift_state, config=config, models=models, csrf_input=csrf_input, static_v=STATIC_V,
+    split_name=split_name,
 )
 templates.env.filters["dt"] = lambda v, f="%d.%m.%Y %H:%M": v.strftime(f) if v else ""

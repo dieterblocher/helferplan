@@ -14,31 +14,30 @@
       {% if not can_signup %}<br><span class="muted">Eintragen ist derzeit nicht möglich.</span>
       {% elif ev.signup_deadline %}<br><span class="muted">Eintragen bis {{ ev.signup_deadline|dt }} Uhr</span>{% endif %}
     </p>
+    {% if my_count or mine %}
+    <p class="mybar">
+      {% if mine %}<a class="btn" href="/e/{{ ev.slug }}">← Alle Schichten</a>
+      {% else %}<a class="btn" href="/e/{{ ev.slug }}?mine=1">✓ Meine Schichten ({{ my_count }})</a>{% endif %}
+      {% if my_count %}<a class="btn" href="/e/{{ ev.slug }}/meine.ics">📅 Kalender</a>{% endif %}
+    </p>
+    {% endif %}
     {% if not mine %}
     <p class="viewtoggle">
-      <a class="{{ 'on' if not overview }}" href="/e/{{ ev.slug }}">☰ Liste</a><a class="{{ 'on' if overview }}" href="/e/{{ ev.slug }}?ansicht=uebersicht">▦ Übersicht</a>
+      <a class="{{ 'on' if overview }}" href="/e/{{ ev.slug }}">▦ Übersicht</a><a class="{{ 'on' if not overview }}" href="/e/{{ ev.slug }}?ansicht=liste">☰ Liste</a>
     </p>
     {% endif %}
   </div>
   <nav class="daynav">
     <div class="wrap">
       {% for d, blocks in days %}<a href="#tag-{{ day_key(d) }}">{{ fmt_day(d, True) }}</a>{% endfor %}
-      {% if mine %}
-        <a class="mine on" href="/e/{{ ev.slug }}">Alle Schichten</a>
-      {% elif my_count %}
-        <a class="mine" href="/e/{{ ev.slug }}?mine=1">Meine ({{ my_count }})</a>
-      {% endif %}
     </div>
   </nav>
 </header>
 
 <main class="wrap">
   {% if err %}<p class="alert error">{{ err }}</p>{% endif %}
-  {% if mine %}
-    <p class="mineinfo">Deine Schichten · <a href="/e/{{ ev.slug }}/meine.ics">📅 In den Kalender übernehmen</a></p>
-  {% endif %}
   {% if overview %}
-  {% macro link(s) %}/e/{{ ev.slug }}#s{{ s.id }}{% endmacro %}
+  {% macro link(s) %}/e/{{ ev.slug }}?ansicht=liste#s{{ s.id }}{% endmacro %}
   {% include "_overview.html" %}
   {% else %}
   {% for d, blocks in days %}

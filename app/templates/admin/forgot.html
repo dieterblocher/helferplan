@@ -9,7 +9,7 @@
     <p class="small"><a href="/admin/login">Zurück zum Login</a></p>
   {% else %}
     <p>Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du ein neues Passwort setzt.</p>
-    <form method="post" action="/admin/forgot" class="stack">
+    <form method="post" action="/admin/forgot" class="stack">{{ csrf_input() }}
       <label>E-Mail<input type="email" name="email" required autocomplete="username" autofocus></label>
       <button class="btn primary">Link schicken</button>
     </form>

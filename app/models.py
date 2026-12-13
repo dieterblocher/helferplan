@@ -37,6 +37,11 @@ NAME_MODES = {
 PHONE_OFF, PHONE_OPTIONAL, PHONE_REQUIRED = "aus", "optional", "pflicht"
 PHONE_MODES = {PHONE_OFF: "nicht abfragen", PHONE_OPTIONAL: "optional", PHONE_REQUIRED: "Pflicht"}
 
+# E-Mail-Abfrage (nur für die Erinnerung, nie Pflicht – keine Anmeldung für Helfer)
+EMAIL_OFF, EMAIL_OPTIONAL = "aus", "optional"
+EMAIL_MODES = {EMAIL_OFF: "nicht abfragen", EMAIL_OPTIONAL: "optional (für die Erinnerung)"}
+DEFAULT_REMINDER_TIME = dt.time(18, 0)
+
 # Rollen der Orga-Zugänge
 ROLE_ADMIN, ROLE_ORGA = "admin", "orga"
 ROLES = {ROLE_ADMIN: "Admin (alle Events, Benutzer verwalten)", ROLE_ORGA: "Orga (nur zugewiesene Events)"}
@@ -64,6 +69,12 @@ class Event(Base):
     phone_retention_days: Mapped[int] = mapped_column(Integer, default=90)
     contact: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.now)
+    email_mode: Mapped[str] = mapped_column(String(20), default=EMAIL_OFF, server_default=EMAIL_OFF)
+    # Erinnerung am Vortag der Schicht (Mail an Helfer mit E-Mail, Webhook mit Handynummer)
+    reminder: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    reminder_time: Mapped[dt.time] = mapped_column(Time, default=DEFAULT_REMINDER_TIME, server_default="18:00:00")
+    # frei wählbares Ziel, das in jedem Webhook als „channel“ mitgeht (z. B. WhatsApp-Gruppen-ID für n8n)
+    webhook_channel: Mapped[str] = mapped_column(String(200), default="", server_default="")
 
     areas: Mapped[list["Area"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", order_by="Area.sort, Area.id")
@@ -179,6 +190,8 @@ class Signup(Base):
     shift_id: Mapped[int] = mapped_column(ForeignKey("shifts.id"))
     name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reminded_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     item: Mapped[str] = mapped_column(String(200), default="")
     comment: Mapped[str] = mapped_column(String(300), default="")
     token: Mapped[str] = mapped_column(String(64), default="", index=True)
@@ -217,6 +230,8 @@ class Webhook(Base):
     secret: Mapped[str] = mapped_column(String(200), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     all_events: Mapped[bool] = mapped_column(Boolean, default=True)
+    # bekommt die Erinnerungen am Vortag – als einziger Weg mit Handynummer, nur mit Geheimnis + https
+    reminders: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.now)
 
     events: Mapped[list[Event]] = relationship(secondary=webhook_events, order_by="Event.id")

@@ -6,7 +6,7 @@
 {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
 {% if not mail_ok %}<p class="alert error">Mailversand ist nicht eingerichtet (<a href="/admin/settings">Einstellungen</a>). Einladungslinks werden nach dem Anlegen angezeigt – bitte selbst weitergeben.</p>{% endif %}
 
-<form method="post" action="/admin/users" class="panel">
+<form method="post" action="/admin/users" class="panel">{{ csrf_input() }}
   <strong>Neuen Zugang anlegen</strong>
   <div class="grid2" style="margin-top:.5rem">
     <label>E-Mail<input type="email" name="email" required></label>

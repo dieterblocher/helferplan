@@ -8,12 +8,13 @@ Ein Docker-Container, eine SQLite-Datei, läuft auf jedem kleinen Server oder Ra
 
 **Für Helfer** (Link aus der WhatsApp-Gruppe, fürs Handy gemacht)
 - Schichten nach Tag und Bereich, Ampel (rot frei / gelb teilweise / grün voll)
-- Umschalter **Liste / Übersicht**: kompakt pro Tag und Bereich, was noch frei ist
-- Eintragen mit Name, optional Handy, bei Kuchenspenden „Was bringst du mit?“
+- Beim Öffnen die **Übersicht**: kompakt pro Tag und Bereich, was noch frei ist; ein Tipp auf eine Schicht springt in die **Liste** zum Eintragen, „← Übersicht“ wieder zurück
+- Eintragen mit Vor- und Nachname (öffentlich je nach Einstellung gekürzt), optional Handy (wird geprüft und einheitlich als +49… gespeichert), bei Kuchenspenden „Was bringst du mit?“
 - Der Name wird im Browser gemerkt, ein Klick pro weiterer Schicht
 - Hinweis bei überschneidenden Schichten
 - Eigene Einträge wieder austragen (im selben Browser, bis zum Anmeldeschluss)
-- „Meine Schichten“ und Kalender-Export (.ics)
+- „Meine Schichten“ und **Kalender** (.ics, mit Erinnerung am Vorabend und 2 Stunden vorher) – oben auf der Seite und direkt nach dem Eintragen
+- Erinnerung am Vortag per Mail (optionale Adresse) oder über einen Webhook, z. B. WhatsApp/SMS via n8n
 - Funktioniert auch ohne JavaScript
 
 **Für die Orga** (`/admin`)
@@ -24,16 +25,17 @@ Ein Docker-Container, eine SQLite-Datei, läuft auf jedem kleinen Server oder Ra
 - Leute manuell eintragen, austragen, umtragen
 - Kompakte Übersicht (druckbar) und **QR-Aushang** (A4 mit QR-Code zum Event-Link)
 - Namensanzeige pro Event: voll / „Max M.“ / „Ma*** Mu***“ / nur Zähler
-- Handynummer: aus / optional / Pflicht, wird automatisch X Tage nach dem Event gelöscht
+- Handynummer: aus / optional / Pflicht, wird geprüft (Tippfehler wie eine vergessene 49 fallen auf), einheitlich als `+49…` gespeichert und automatisch X Tage nach dem Event gelöscht
 - Optionaler Code (PIN) pro Event, „Neuer Link“ macht den alten ungültig
 - Anmeldeschluss, Druckansicht, Excel/CSV-Export, Protokoll aller Änderungen
 - Event als Vorlage kopieren (fürs nächste Jahr, Termine werden verschoben)
 - Archivierte Events anonymisieren (Handy, IPs usw. weg, Namen bleiben für die Statistik)
 - Statistik: wer wie oft und wie viele Stunden geholfen hat
 - **Vereinsname, Logo/Wappen und Farbe** im Admin einstellbar
+- Eigene **Anleitung als PDF** hochladen – für alle Orga-Zugänge oben in der Leiste
 - Mailversand (SMTP) mit Testmail, **Webhooks** (z. B. für n8n), **Backups** (nächtlich + Download)
 
-**Datenschutz & Schutz:** Handynummern sehen nur die Orga, nie öffentlich oder im Webhook. Nicht erratbare Links, `noindex`, Honeypot, Rate-Limit pro IP.
+**Datenschutz & Schutz:** Handynummern sehen nur die Orga, nie öffentlich. Im Webhook nur bei der Erinnerung und nur an Webhooks, bei denen das ausdrücklich eingeschaltet ist. Nicht erratbare Links, `noindex`, Honeypot, Rate-Limit pro IP, CSRF-Schutz im Admin.
 
 ## Installation
 
@@ -95,17 +97,33 @@ Alles liegt in `./data`: Datenbank (`helferplan.db`), Logo (`branding/`) und Bac
 
 ## Webhooks (z. B. n8n)
 
-Unter **Admin → Webhooks** beliebig viele Webhooks anlegen, jeweils für **alle Events** oder **ausgewählte**. Bei jedem Ein- und Austragen geht ein POST mit JSON raus – nie mit Handynummer:
+Unter **Admin → Webhooks** beliebig viele Webhooks anlegen, jeweils für **alle Events** oder **ausgewählte**. Bei jedem Ein- und Austragen geht ein POST mit JSON raus – nie mit Handynummer. Das gilt auch, wenn die Orga im Admin jemanden ein-, aus- oder umträgt (nur bei offenen/geschlossenen Events; auf der Event-Seite pro Sitzung stumm schaltbar, z. B. beim Aufräumen):
 
 ```json
-{"action":"eingetragen","event_id":1,"event":"Sommerfest","event_url":"https://…/e/…","area":"Getränke",
+{"action":"eingetragen","event_id":1,"event":"Sommerfest","event_url":"https://…/e/…","channel":"","area":"Getränke",
  "date":"2027-07-10","day":"Samstag, 10.07.2027","time":"11:00–14:30","label":"Schicht 1",
- "name":"Max Mustermann","item":"","taken":2,"slots":3}
+ "name":"Max Mustermann","item":"","taken":2,"slots":3,"by_admin":false}
 ```
 
-- `action`: `eingetragen`, `ausgetragen` oder `test`
+- `action`: `eingetragen`, `ausgetragen`, `umgetragen` (nur Orga, mit `from` = alte Schicht), `erinnerung` (siehe unten) oder `test`
+- `by_admin`: `true`, wenn die Orga die Änderung im Admin gemacht hat; `taken`/`slots` sind immer der Stand **nach** der Änderung
+- `channel`: frei wählbarer **Webhook-Kanal** aus den Event-Einstellungen (z. B. die ID der WhatsApp-Gruppe des Events) – so leitet n8n jedes Event in die richtige Gruppe, ohne dort etwas pro Event einzustellen
 - Mit **Geheimnis**: Header `X-Helferplan-Signature: sha256=<HMAC-SHA256 des Bodys>`
 - **Zustell-Protokoll** je Webhook (letzte 100 Aufrufe mit Ergebnis), Test-Button
+
+## Erinnerung am Vortag
+
+Im Event unter **Einstellungen → Erinnerung am Vortag** einschalten und die Uhrzeit wählen (Standard 18:00). Erinnert wird, wer sich vor diesem Zeitpunkt für eine Schicht am nächsten Tag eingetragen hat – jeder Eintrag einmal. Schichten ohne Datum bekommen keine Erinnerung.
+
+- **Per Mail:** „E-Mail-Adresse“ im Event auf *optional* stellen. Helfer sehen dann beim Eintragen das Feld „E-Mail (optional, für eine Erinnerung am Vortag)“ – aber nur, wenn der Mailversand (SMTP) eingerichtet ist. Keine Bestätigungsmail, kein Konto.
+- **Per Webhook** (z. B. n8n → WhatsApp/SMS): am Webhook **„Erinnerungen am Vortag“** anhaken. Nur dann und nur mit Geheimnis und `https://` enthält der Aufruf die Handynummer:
+
+```json
+{"action":"erinnerung","event":"Sommerfest","area":"Getränke","date":"2027-07-10","day":"Samstag, 10.07.2027",
+ "time":"11:00–14:30","name":"Max Mustermann","phone":"+491700000000","contact":"…","location":"…", …}
+```
+
+Handynummern und E-Mail-Adressen werden nach der eingestellten Frist automatisch gelöscht. Im Protokoll des Events steht, wer wann erinnert wurde.
 
 ## Konfiguration
 
@@ -121,6 +139,21 @@ python -m pytest -q
 ```
 
 Python 3.13, FastAPI, SQLAlchemy 2 + Alembic, Jinja2, HTMX – kein JavaScript-Framework, kein Build-Schritt. Mehr zum Aufbau in [`CLAUDE.md`](CLAUDE.md).
+
+Abhängigkeiten (alle in [`requirements.txt`](requirements.txt), fest versioniert):
+
+| Paket | Wofür |
+|---|---|
+| FastAPI, uvicorn, python-multipart | Web-Server und Formulare |
+| SQLAlchemy, Alembic | Datenbank (SQLite) und Migrationen |
+| Jinja2 | HTML-Vorlagen |
+| itsdangerous | signierte Sitzungs-Cookies und Einladungslinks |
+| httpx | Webhooks |
+| openpyxl | Export als Excel |
+| segno | QR-Code für den Aushang |
+| phonenumberslite | Handynummern prüfen und einheitlich speichern (Nummernpläne aller Länder, Python-Version von Googles libphonenumber). Die Nummernpläne ändern sich gelegentlich – Paket ab und zu aktualisieren. |
+
+HTMX liegt als Datei in `app/static/` (kein CDN).
 
 ## Lizenz
 

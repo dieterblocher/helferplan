@@ -256,7 +256,7 @@ def test_webhooks_verwalten_und_zustellen(client, make_event, db, monkeypatch):
 
     s1, s2 = ev1.areas[0].shifts[0], ev2.areas[0].shifts[0]
     helfer = client.__class__(client.app)
-    helfer.post(f"/e/{ev1.slug}/s/{s1.id}", data={"name": "Lisa Probe", "phone": "0171 999"})
+    helfer.post(f"/e/{ev1.slug}/s/{s1.id}", data={"name": "Lisa Probe", "phone": "0171 9999999"})
     helfer.post(f"/e/{ev2.slug}/s/{s2.id}", data={"name": "Lisa Probe"})
 
     bot = [c for c in calls if "hook.example.org" in c[0]]
@@ -346,5 +346,7 @@ def test_backup(client, make_event, make_user, tmp_path):
     con = sqlite3.connect(f)
     assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert con.execute("SELECT title FROM events WHERE id = ?", (ev.id,)).fetchone()[0] == ev.title
-    assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0004"
+    from alembic.script import ScriptDirectory
+    head = ScriptDirectory.from_config(models.alembic_config()).get_current_head()
+    assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == head
     con.close()
