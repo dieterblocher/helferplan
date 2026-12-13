@@ -4,6 +4,6 @@ Neue Version: VERSION hier erhöhen, committen, dann siehe „Release“ in CLAU
 """
 import os
 
-VERSION = "0.4"
+VERSION = "0.5"
 # Wird beim Bauen des Images gesetzt (docker build --build-arg GIT_COMMIT=…)
 GIT_COMMIT = os.environ.get("GIT_COMMIT", "")[:7]

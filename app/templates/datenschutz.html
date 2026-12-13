@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Datenschutz – {{ brand().title }}{% endblock %}
+{% block body %}
+{% set b = brand() %}
+<main class="wrap legal">
+  {% if ev %}<p><a href="/e/{{ ev.slug }}">← zurück zu {{ ev.title }}</a></p>{% endif %}
+  <h1>Datenschutz</h1>
+  <p class="lead">Kurz gesagt: Deine Angaben bleiben beim Verein. Der Helferplan läuft auf einem eigenen Server des Vereins
+    – ohne Werbung, ohne Tracking, ohne Cloud-Datenbank und ohne Dienste von Dritten beim Aufruf der Seite.
+    Du brauchst kein Konto.</p>
+
+  <h2>Wer ist verantwortlich?</h2>
+  {% if b.legal.controller %}<p class="pre">{{ b.legal.controller }}</p>
+  {% else %}<p>{{ b.name }}{% if b.legal.imprint_url %} – Anschrift und Kontakt siehe <a href="{{ b.legal.imprint_url }}">Impressum</a>{% endif %}.</p>{% endif %}
+  {% if ev and ev.contact %}<p>Ansprechpartner für dieses Event: {{ ev.contact }}</p>{% endif %}
+
+  <h2>Was wird gespeichert – und wozu?</h2>
+  <table class="legal-t">
+    <tr><th>Angabe</th><th>Wozu</th><th>Wer sieht es?</th></tr>
+    <tr><td>Vor- und Nachname, Schicht</td><td>Planung der Helfer</td>
+      <td>{% if ev %}{% if ev.name_display == models.NAME_FULL %}öffentlich auf der Seite des Events
+          {% elif ev.name_display == models.NAME_SHORT %}öffentlich nur gekürzt („Max M.“), voll nur die Orga
+          {% elif ev.name_display == models.NAME_MASKED %}öffentlich nur gekürzt („Ma*** Mu***“), voll nur die Orga
+          {% else %}öffentlich gar nicht (nur die Anzahl), nur die Orga{% endif %}
+        {% else %}öffentlich je nach Event voll, gekürzt („Max M.“) oder gar nicht; voll nur die Orga{% endif %}</td></tr>
+    {% if not ev or ev.phone_mode != models.PHONE_OFF %}
+    <tr><td>Handynummer{% if not ev or ev.phone_mode == models.PHONE_OPTIONAL %} (freiwillig){% endif %}</td>
+      <td>Rückfragen der Orga{% if remind_phone %}, Erinnerung am Vortag{% endif %}</td><td>nur die Orga, nie öffentlich</td></tr>
+    {% endif %}
+    {% if remind_mail %}
+    <tr><td>E-Mail-Adresse (freiwillig)</td><td>nur für die Erinnerung am Vortag</td><td>nur die Orga, nie öffentlich</td></tr>
+    {% endif %}
+    {% if not ev or ev.areas|selectattr('ask_item')|list %}
+    <tr><td>Was du mitbringst (z. B. Kuchen)</td><td>Planung</td><td>öffentlich</td></tr>
+    {% endif %}
+    <tr><td>IP-Adresse und Zeitpunkt beim Ein- und Austragen</td><td>Schutz vor Missbrauch, Nachvollziehbarkeit von Änderungen</td><td>nur die Orga (Protokoll)</td></tr>
+  </table>
+
+  <h2>Cookies</h2>
+  <p>Es gibt keine Tracking- oder Werbe-Cookies und deshalb auch kein Cookie-Banner. Gespeichert werden nur:</p>
+  <ul>
+    <li><b>hp_t</b> – eine Zufallsnummer, damit du deine eigenen Einträge wieder austragen kannst und „Meine Schichten“ siehst ({{ cookie_years }} Jahre).</li>
+    <li><b>hp_name</b> – dein Name, damit du ihn bei der nächsten Schicht nicht neu tippen musst ({{ cookie_years }} Jahre).</li>
+    {% if not ev or ev.pin %}<li><b>hp_pin_…</b> – wenn ein Event mit Code geschützt ist: dass du den Code schon eingegeben hast.</li>{% endif %}
+  </ul>
+  <p>Die Cookies bleiben in deinem Browser und werden nur an diesen Server geschickt.</p>
+
+  {% if notify or remind_phone or remind_mail %}
+  <h2>Weitergabe</h2>
+  <ul>
+    {% if notify %}<li>Wenn sich jemand ein- oder austrägt, kann die Orga automatisch benachrichtigt werden, z. B. in einer WhatsApp-Gruppe der Helfer bzw. der Orga.
+      Dabei werden <b>Name und Schicht</b> übermittelt, nie die Handynummer.</li>{% endif %}
+    {% if remind_phone %}<li>Für die <b>Erinnerung am Vortag</b> wird deine Handynummer mit Name und Schicht verschlüsselt an den Benachrichtigungsdienst des Vereins übergeben
+      und z. B. per WhatsApp an dich geschickt. Bei WhatsApp (Meta) gelten dann deren Datenschutzbestimmungen.
+      Wenn du das nicht möchtest, lass die Handynummer weg{% if ev and ev.phone_mode == models.PHONE_REQUIRED %} bzw. sprich die Orga an{% endif %}.</li>{% endif %}
+    {% if remind_mail %}<li>Gibst du eine E-Mail-Adresse an, bekommst du am Vortag eine Erinnerung per Mail über den Mailserver des Vereins.</li>{% endif %}
+  </ul>
+  {% endif %}
+  <p>Darüber hinaus werden keine Daten an Dritte weitergegeben.</p>
+
+  <h2>Wie lange?</h2>
+  <ul>
+    <li><b>Handynummern{% if remind_mail %} und E-Mail-Adressen{% endif %}</b> werden automatisch gelöscht,
+      {% if ev %}{{ ev.phone_retention_days }} Tage nach dem Event{% else %}eine einstellbare Zahl von Tagen nach dem Event (meist 90){% endif %}.</li>
+    <li><b>Namen</b> bleiben nach dem Event beim Verein, damit er sieht, wer wie oft geholfen hat (z. B. für Dank und Planung im nächsten Jahr).
+      IP-Adressen werden gelöscht, wenn ein Event anonymisiert wird. Auf Wunsch löschen wir deine Daten früher.</li>
+  </ul>
+
+  <h2>Rechtsgrundlage</h2>
+  <p>Name und Schicht: Organisation der Veranstaltung durch den Verein (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO).
+    Freiwillige Angaben wie Handynummer{% if remind_mail %} und E-Mail-Adresse{% endif %}: deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), die du jederzeit widerrufen kannst.</p>
+
+  <h2>Deine Rechte</h2>
+  <p>Du kannst Auskunft über deine gespeicherten Daten verlangen, sie berichtigen oder löschen lassen, der Verarbeitung widersprechen
+    und dich bei einer Datenschutz-Aufsichtsbehörde beschweren. Eigene Einträge kannst du bis zum Anmeldeschluss selbst austragen
+    (im selben Browser); sonst genügt eine kurze Nachricht an die Orga{% if ev and ev.contact %} ({{ ev.contact }}){% endif %}.</p>
+
+  {% if b.legal.extra %}<div class="pre">{{ b.legal.extra }}</div>{% endif %}
+  {% if b.legal.privacy_url %}<p>Allgemeine Datenschutzerklärung des Vereins: <a href="{{ b.legal.privacy_url }}">{{ b.legal.privacy_url }}</a></p>{% endif %}
+</main>
+{% endblock %}

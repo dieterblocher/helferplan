@@ -110,6 +110,7 @@ def get() -> dict:
     if _cache is None:
         with models.SessionLocal() as db:
             st = models.get_settings(db, "brand_")
+            lg = models.get_settings(db, "legal_")
         name = st.get("brand_name") or os.environ.get("CLUB_NAME", "") or DEFAULT_NAME
         color = st.get("brand_color") or os.environ.get("BRAND_COLOR", "")
         color = color.upper() if COLOR_RE.match(color or "") else DEFAULT_COLOR
@@ -126,6 +127,8 @@ def get() -> dict:
             "has_logo": bool(logo),
             "has_guide": guide_file() is not None,
             "settings": st,
+            # Rechtliches: Impressum-Link, allgemeine Datenschutzerklärung des Vereins, Verantwortlicher, Zusatztext
+            "legal": {k: lg.get("legal_" + k, "") for k in LEGAL_KEYS},
         }
     return _cache
 
@@ -133,6 +136,25 @@ def get() -> dict:
 def invalidate() -> None:
     global _cache
     _cache = None
+
+
+LEGAL_KEYS = ("imprint_url", "privacy_url", "controller", "extra")
+URL_RE = re.compile(r"^https?://\S+$")
+
+
+def save_legal(db, imprint_url: str, privacy_url: str, controller: str, extra: str) -> str:
+    """Speichert die Angaben für Impressum und Datenschutz. Gibt eine Fehlermeldung zurück oder ''."""
+    imprint_url, privacy_url = imprint_url.strip(), privacy_url.strip()
+    for url in (imprint_url, privacy_url):
+        if url and not URL_RE.match(url):
+            return "Links bitte vollständig mit https:// angeben."
+    vals = {"imprint_url": imprint_url[:500], "privacy_url": privacy_url[:500],
+            "controller": controller.strip()[:1000], "extra": extra.strip()[:5000]}
+    for k, v in vals.items():
+        models.set_setting(db, "legal_" + k, v)
+    db.commit()
+    invalidate()
+    return ""
 
 
 def save(db, name: str, title: str, color: str) -> str:

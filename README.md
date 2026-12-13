@@ -15,6 +15,7 @@ Ein Docker-Container, eine SQLite-Datei, läuft auf jedem kleinen Server oder Ra
 - Eigene Einträge wieder austragen (im selben Browser, bis zum Anmeldeschluss)
 - „Meine Schichten“ und **Kalender** (.ics, mit Erinnerung am Vorabend und 2 Stunden vorher) – oben auf der Seite und direkt nach dem Eintragen
 - Erinnerung am Vortag per Mail (optionale Adresse) oder über einen Webhook, z. B. WhatsApp/SMS via n8n
+- **Datenschutz-Seite**, die passend zum Event erklärt, was gespeichert wird, wer es sieht und wann es gelöscht wird; Links zu Datenschutz und Impressum unten auf jeder Seite
 - Funktioniert auch ohne JavaScript
 
 **Für die Orga** (`/admin`)
@@ -32,6 +33,7 @@ Ein Docker-Container, eine SQLite-Datei, läuft auf jedem kleinen Server oder Ra
 - Archivierte Events anonymisieren (Handy, IPs usw. weg, Namen bleiben für die Statistik)
 - Statistik: wer wie oft und wie viele Stunden geholfen hat
 - **Vereinsname, Logo/Wappen und Farbe** im Admin einstellbar
+- **Impressum & Datenschutz:** Link zum Impressum, Verantwortlicher, Link zur Datenschutzerklärung des Vereins, eigener Zusatztext
 - Eigene **Anleitung als PDF** hochladen – für alle Orga-Zugänge oben in der Leiste
 - Mailversand (SMTP) mit Testmail, **Webhooks** (z. B. für n8n), **Backups** (nächtlich + Download)
 
@@ -85,6 +87,16 @@ docker compose pull && docker compose up -d
 ```
 
 Das Datenbankschema wird beim Start automatisch migriert. Vorher ein Backup machen. Die laufende Version steht unten auf jeder Seite und unter `/version`.
+
+## Impressum & Datenschutz
+
+Wer Namen und Handynummern einsammelt, muss nach Art. 13 DSGVO darüber informieren, und eine Vereinsseite braucht in der Regel ein Impressum. Deshalb:
+
+- Unten auf jeder Helfer-Seite stehen **„Datenschutz“** und – wenn eingetragen – **„Impressum“**, beim Eintragen der Hinweis „Deine Angaben bleiben beim Verein – Datenschutz“.
+- `/datenschutz` wird aus den tatsächlichen Einstellungen erzeugt (mit `?e=<slug>` passend zum Event): welche Angaben, wer sie sieht (je nach Namensanzeige), Cookies, Weitergabe (nur wenn Webhooks bzw. Erinnerungen eingerichtet sind), Löschfristen, Rechtsgrundlage, Rechte.
+- Im Admin unter **Einstellungen → Impressum & Datenschutz**: Link zum Impressum, Verantwortlicher (Verein, Anschrift, E-Mail), Link zur allgemeinen Datenschutzerklärung des Vereins und ein freier Zusatztext.
+
+Der Text ist eine Vorlage, keine Rechtsberatung – bitte im Verein absegnen lassen.
 
 ## Backup
 

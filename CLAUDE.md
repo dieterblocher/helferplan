@@ -9,7 +9,7 @@ Interner Betrieb der SpVgg (Hosts, Registry, Release, Export nach GitHub): `inte
 - **Einfach halten:** ein Container, SQLite, serverseitig gerendertes HTML + HTMX. Kein JS-Framework, kein Build-Schritt, kein externes CDN (htmx liegt lokal in `app/static/`).
 - **Mobil zuerst:** Helfer kommen fast nur per Handy aus WhatsApp. Jede öffentliche Änderung bei 390 px Breite prüfen.
 - **Für alle Vereine:** nichts Vereinsspezifisches in den Code. Name, Logo, Farbe kommen aus `app/branding.py` (Admin-Einstellungen). Keine echten Namen in Code, Tests oder Beispielen (Platzhalter: Max Mustermann).
-- **Datenschutz:** Handynummern nur für die Orga (nie öffentlich; im Webhook nur bei der Erinnerung an ausdrücklich freigeschaltete Webhooks mit Geheimnis + https) und automatisch löschen (`phone_retention_days`, gilt auch für die optionale E-Mail). Öffentlich nur Namen in der eingestellten Form (`display_name`).
+- **Datenschutz:** Die Seite `/datenschutz` beschreibt, was tatsächlich passiert – wer etwas an der Datenverarbeitung ändert (neue Felder, neue Weitergabe, Cookies), passt auch `templates/datenschutz.html` an. Handynummern nur für die Orga (nie öffentlich; im Webhook nur bei der Erinnerung an ausdrücklich freigeschaltete Webhooks mit Geheimnis + https) und automatisch löschen (`phone_retention_days`, gilt auch für die optionale E-Mail). Öffentlich nur Namen in der eingestellten Form (`display_name`).
 - Ohne JavaScript muss Ein- und Austragen weiter funktionieren (Formulare haben `action` und `hx-post`; die Endpunkte unterscheiden über den Header `HX-Request`).
 
 ## Stack
@@ -30,6 +30,7 @@ Interner Betrieb der SpVgg (Hosts, Registry, Release, Export nach GitHub): `inte
 app/
   config.py    Umgebungsvariablen
   branding.py  Vereinsname, Seitentitel, Hauptfarbe (+ abgeleitete Töne), Logo-Upload (PNG/JPEG/WebP) – Admin vor .env;
+               Rechtliches (legal_*: Impressum-Link, Datenschutz-Link, Verantwortlicher, Zusatztext);
                Anleitung (PDF) für die Orga: DATA_DIR/branding/anleitung.pdf, Download /admin/anleitung
   auth.py      Passwort-Hashing, Session/Actor, Rechte (can), Links zum Passwort setzen
   models.py    Event → Area → Shift → Signup, LogEntry, User (+ event_orgas), Webhook (+ webhook_events,
@@ -42,14 +43,15 @@ app/
                holt nach, keep_days aus settings, Fehler-Mail max. 1×/Tag, Retry max. 1×/h)
   util.py      Templates-Env, norm_phone (phonenumbers → E.164, Land aus PHONE_COUNTRY), display_name, fmt_day, overview_days, RateLimiter (in-memory), smtp_config/send_mail
                (Admin-Einstellungen vor SMTP_*), sign (für ?err=), cleanup_phones, Log
-  public.py    /e/{slug} (Seite), /pin, /s/{shift}/ (eintragen), /u/{signup}/delete, /meine.ics
+  public.py    /e/{slug} (Seite), /pin, /s/{shift}/ (eintragen), /u/{signup}/delete, /meine.ics (mit VALARM),
+               /datenschutz (?e=slug: aus den Event-Einstellungen und Webhooks erzeugt)
   admin.py     /admin/... Login, Passwort vergessen/setzen, Mein Zugang, Benutzer, Einstellungen (SMTP),
                Webhooks, Dashboard, Übersicht, QR-Aushang, Schichten in Blöcken, Event/Bereich/Schicht-CRUD, ein-/aus-/umtragen,
                Druck, Export xlsx/csv, Kopieren, neuer Link, Löschen, Anonymisieren
                (nur Archiv: Handy/Kommentar/Token/IPs weg, Namen bleiben), Protokoll, Statistik
   main.py      App, Middleware (Security-Header, noindex), Lifespan (init_db, Handy-Cleanup alle 6 h,
                Backup- und Erinnerungs-Prüfung alle 10 min), Fehlerseiten, /version
-  templates/   base, event, _shift (HTMX-Fragment einer Schicht-Karte), _overview (Übersicht, Helfer + Admin),
+  templates/   base (Fuß: Datenschutz · Impressum · Version), datenschutz, event, _shift (HTMX-Fragment einer Schicht-Karte), _overview (Übersicht, Helfer + Admin),
                unavailable (Entwurf/Archiv), error, pin, index, admin/*
   static/      style.css, htmx.min.js (2.0.11), default-logo.svg (neutral, wenn kein Logo hochgeladen)
 seed/demo.py   Demo-Event mit erfundenen Namen (python -m seed.demo)
@@ -77,7 +79,7 @@ Tests (pytest, lokal ist Python 3.12, deshalb im Container):
 ```bash
 docker run --rm -v $PWD:/srv -w /srv -e HOME=/tmp helferplan:dev sh -c "pip install -q --user -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider"
 ```
-Abgedeckt: Login/Notfall, Einladung, Passwort vergessen/setzen, Link-Ablauf und Einmal-Nutzung, Sperren, Passwortwechsel meldet andere Geräte ab, Orga sieht nur eigene Events (alle Admin-Routen), Entwurf-Vorschau, Protokoll-Akteur, Migrationen (inkl. Übernahme Bestands-DB), CSRF (ohne/falsches Token, Formularfeld, Upload, neues Token nach Login), öffentliches Ein-/Austragen, voll, doppelt, gleichzeitig letzter Platz, Austragen nach Anmeldeschluss, signiertes ?err=, ICS-Zeitzone, Handy-Löschung, Honeypot, PIN, Übersicht, Entwurf/Archiv-Seiten, Mail-Einstellungen + Testmail, Webhooks (Geltungsbereich, Signatur, Protokoll), Schichten in Blöcken, QR-Aushang, Webhooks bei Orga-Aktionen (stumm, Entwurf), Erinnerung (Zeitpunkt, nur einmal, Mail, Webhook mit Handy nur mit Geheimnis + https, E-Mail-Feld, Löschen).
+Abgedeckt: Login/Notfall, Einladung, Passwort vergessen/setzen, Link-Ablauf und Einmal-Nutzung, Sperren, Passwortwechsel meldet andere Geräte ab, Orga sieht nur eigene Events (alle Admin-Routen), Entwurf-Vorschau, Protokoll-Akteur, Migrationen (inkl. Übernahme Bestands-DB), CSRF (ohne/falsches Token, Formularfeld, Upload, neues Token nach Login), öffentliches Ein-/Austragen, voll, doppelt, gleichzeitig letzter Platz, Austragen nach Anmeldeschluss, signiertes ?err=, ICS-Zeitzone, Handy-Löschung, Honeypot, PIN, Übersicht, Entwurf/Archiv-Seiten, Mail-Einstellungen + Testmail, Webhooks (Geltungsbereich, Signatur, Protokoll), Schichten in Blöcken, QR-Aushang, Webhooks bei Orga-Aktionen (stumm, Entwurf), Erinnerung (Zeitpunkt, nur einmal, Mail, Webhook mit Handy nur mit Geheimnis + https, E-Mail-Feld, Löschen), Handynummern-Prüfung, Vor-/Nachname, Kalender-Erinnerungen, Datenschutz-Seite (passend zum Event, Weitergabe nur wenn eingerichtet, kein Entwurf sichtbar).
 Außerdem (`test_admin.py`): Überschneidungs-Hinweis, Mitbringsel-Pflicht, Export-Inhalt (CSV/xlsx), Kopieren mit Datumsverschiebung, Statistik-Zahlen (Stunden, über Mitternacht, Jahresfilter, Namen zusammengefasst).
 Nur manuell: Optik – Playwright-Screenshot bei 390 px aus einem Wegwerf-Container (python:3.13-slim + libatomic1 + `playwright install --with-deps chromium`).
 
@@ -85,7 +87,7 @@ Nur manuell: Optik – Playwright-Screenshot bei 390 px aus einem Wegwerf-Contai
 `docker-compose.yml` zieht das Image von ghcr.io (Port 8000), `docker-compose.traefik.yml` ist die Ergänzung für Traefik im selben Host. uvicorn läuft mit `--proxy-headers` (vertrauenswürdige Proxys über `FORWARDED_ALLOW_IPS`, Standard `*`), damit Rate-Limit und Protokoll die echte Client-IP sehen. Daten liegen in `./data` (UID 1000): `helferplan.db`, `branding/`, `backups/`.
 
 ## Versionen & Release
-Version steht nur in `app/version.py` (`VERSION = "0.4"`). Sie wird auf jeder Seite unten angezeigt („Helferplan v0.4“, im Admin zusätzlich der Build-Commit) und unter `/version` ausgegeben. Git-Tag und Image-Tag sind `v<VERSION>`.
+Version steht nur in `app/version.py` (`VERSION = "0.5"`). Sie wird auf jeder Seite unten angezeigt („Helferplan v0.5“, im Admin zusätzlich der Build-Commit) und unter `/version` ausgegeben. Git-Tag und Image-Tag sind `v<VERSION>`.
 Öffentlich: Tag `v*` auf GitHub → `.github/workflows/release.yml` testet und baut das Image (amd64 + arm64) nach `ghcr.io/dieterblocher/helferplan:v<VERSION>` und `:latest`. Interner Ablauf: `intern/BETRIEB.md`.
 
 ## Offene Ideen / TODO

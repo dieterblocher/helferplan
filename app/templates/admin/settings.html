@@ -26,6 +26,22 @@
   <button class="btn primary">Speichern</button>
 </form>
 
+<h2>⚖️ Impressum &amp; Datenschutz</h2>
+<form method="post" action="/admin/settings/legal" class="panel">{{ csrf_input() }}
+  <p class="small muted">Unten auf jeder Helfer-Seite stehen „Datenschutz“ und – wenn eingetragen – „Impressum“.
+    Die <a href="/datenschutz" target="_blank">Datenschutz-Seite</a> erklärt automatisch, was der Helferplan speichert, wie lange und wer es sieht
+    (passend zu den Einstellungen des jeweiligen Events). Den Wortlaut bitte im Verein absegnen lassen.</p>
+  <div class="grid2">
+    <label>Link zum Impressum<input name="imprint_url" type="url" value="{{ br.legal.imprint_url }}" placeholder="https://www.mein-verein.de/impressum/" maxlength="500"></label>
+    <label>Link zur Datenschutzerklärung des Vereins (optional)<input name="privacy_url" type="url" value="{{ br.legal.privacy_url }}" placeholder="https://www.mein-verein.de/datenschutz/" maxlength="500"></label>
+  </div>
+  <label style="margin-top:.6rem">Verantwortlich (Verein, Anschrift, E-Mail)
+    <textarea name="controller" rows="3" maxlength="1000" placeholder="Mein Verein e. V.&#10;Musterstraße 1, 12345 Musterdorf&#10;info@mein-verein.de">{{ br.legal.controller }}</textarea></label>
+  <label style="margin-top:.6rem">Zusätzlicher Text für die Datenschutz-Seite (optional)
+    <textarea name="extra" rows="3" maxlength="5000" placeholder="z. B. Datenschutzbeauftragter, Hinweise zum Hosting">{{ br.legal.extra }}</textarea></label>
+  <button class="btn primary" style="margin-top:.6rem">Speichern</button>
+</form>
+
 <h2>📘 Anleitung für die Orga</h2>
 <form method="post" action="/admin/settings/guide" enctype="multipart/form-data" class="panel">{{ csrf_input() }}
   <p class="small muted">Eine eigene Anleitung als PDF (max. 20 MB). Sie erscheint für alle Orga- und Admin-Zugänge oben in der Leiste unter „📘 Anleitung“ – nicht öffentlich.</p>

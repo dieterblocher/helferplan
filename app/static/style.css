@@ -140,6 +140,12 @@ th { background: #e7ecf7; }
 .signup .hint { margin: -.3rem 0 0; }
 .alert .cal { display: block; margin-top: .35rem; font-weight: 600; }
 
+.version a { color: inherit; }
+.legal h2 { font-size: 1.1rem; margin-top: 1.5rem; }
+.legal .lead { font-size: 1.05rem; background: color-mix(in srgb, var(--brand) 8%, #fff); border-radius: 10px; padding: .8rem 1rem; }
+.legal .pre { white-space: pre-line; }
+.legal-t { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.legal-t th, .legal-t td { text-align: left; vertical-align: top; padding: .45rem .4rem; border-bottom: 1px solid var(--line); }
 .version { text-align: center; font-size: .75rem; color: var(--muted); margin: 1.5rem 0 1rem; }
 
 @media print {

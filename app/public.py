@@ -329,3 +329,21 @@ def my_ics(slug: str, request: Request, db: Session = Depends(models.get_db)):
     lines.append("END:VCALENDAR")
     return Response("\r\n".join(lines) + "\r\n", media_type="text/calendar; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{ev.slug}-meine-schichten.ics"'})
+
+
+@router.get("/datenschutz", response_class=HTMLResponse)
+def privacy(request: Request, e: str = "", db: Session = Depends(models.get_db)):
+    """Datenschutzhinweise (Art. 13 DSGVO), aus den tatsächlichen Einstellungen erzeugt.
+    Mit ?e=<slug> passend zu einem Event (nur offen/geschlossen, damit kein Entwurf sichtbar wird)."""
+    ev = db.query(models.Event).filter_by(slug=e).first() if e else None
+    if ev and ev.status not in (models.OPEN, models.CLOSED):
+        ev = None
+    hooks = [h for h in db.query(models.Webhook).filter_by(active=True).all() if h.applies_to(ev.id if ev else None)]
+    phone_hooks = [h for h in hooks if h.reminders and webhooks.reminder_allowed(h)]
+    return util.templates.TemplateResponse(request, "datenschutz.html", {
+        "ev": ev,
+        "notify": bool(hooks or config.WEBHOOK_URL),
+        "remind_phone": bool(phone_hooks) and (ev.reminder if ev else True),
+        "remind_mail": (ev.reminder and _ask_email(ev)) if ev else util.mail_configured(),
+        "cookie_years": COOKIE_AGE // (365 * 24 * 3600),
+    })

@@ -70,6 +70,7 @@
         {% if shift.area.ask_item %}
           <label>{{ shift.area.item_label }}<input name="item" required maxlength="200"></label>
         {% endif %}
+        <p class="hint muted small">Deine Angaben bleiben beim Verein – <a href="/datenschutz?e={{ ev.slug }}" target="_blank">Datenschutz</a></p>
         <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
         <button class="btn primary">Eintragen</button>
       </form>

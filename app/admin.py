@@ -342,6 +342,16 @@ async def save_branding(request: Request, db: Session = Depends(models.get_db)):
     return _redirect_msg("/admin/settings", "Aussehen gespeichert.")
 
 
+@router.post("/settings/legal", dependencies=[SuperDep])
+def save_legal(request: Request, imprint_url: str = Form(""), privacy_url: str = Form(""), controller: str = Form(""),
+               extra: str = Form(""), db: Session = Depends(models.get_db)):
+    err = branding.save_legal(db, imprint_url, privacy_url, controller, extra)
+    if err:
+        return _settings_page(request, db, err, 400)
+    util.log.info("Rechtliches geändert von %s", request.state.actor.label)
+    return _redirect_msg("/admin/settings", "Impressum & Datenschutz gespeichert.")
+
+
 @router.post("/settings/guide", dependencies=[SuperDep])
 async def save_guide(request: Request, db: Session = Depends(models.get_db)):
     form = await request.form()
